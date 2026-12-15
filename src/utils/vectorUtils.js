@@ -1,4 +1,4 @@
-import { auth } from '../firebase';
+import { auth, getAppCheckHeader } from '../firebase';
 
 // Simple in-memory cache to prevent redundant API calls
 const embeddingCache = new Map();
@@ -25,7 +25,8 @@ export const getEmbedding = async (text) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+                ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+                ...(await getAppCheckHeader())
             },
             body: JSON.stringify({ text })
         });

@@ -1,8 +1,11 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { requireFirebaseAuth } from './_verifyAuth.js';
+import { checkAppCheck } from './_verifyAppCheck.js';
+import { buildSystemInstruction } from './_systemPrompt.js';
 
-const MAX_PROMPT_LENGTH = 60000;
+const MAX_QUESTION_LENGTH = 2000;
+const MAX_CONTEXT_LENGTH = 20000;
 const RATE_LIMIT = { limit: 20, windowMs: 5 * 60 * 1000 };
 
 export default async function handler(req, res) {
@@ -26,18 +29,41 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: 'Sign in required.' });
     }
 
-    const { prompt } = req.body || {};
-    if (!prompt || typeof prompt !== 'string') {
-        return res.status(400).json({ error: 'A "prompt" string is required.' });
+    try {
+        await checkAppCheck(req);
+    } catch {
+        return res.status(401).json({ error: 'App attestation failed.' });
     }
-    if (prompt.length > MAX_PROMPT_LENGTH) {
-        return res.status(413).json({ error: 'Prompt too long.' });
+
+    // The client only ever sends the question and the RAG context it
+    // retrieved - never the system/persona rules. Those are owned entirely
+    // by _systemPrompt.js so a caller that skips the UI and hits this
+    // endpoint directly can't substitute or erase them.
+    const { question, context, isDevMode, confidence } = req.body || {};
+    if (!question || typeof question !== 'string') {
+        return res.status(400).json({ error: 'A "question" string is required.' });
     }
+    if (question.length > MAX_QUESTION_LENGTH) {
+        return res.status(413).json({ error: 'Question too long.' });
+    }
+    if (context !== undefined && typeof context !== 'string') {
+        return res.status(400).json({ error: '"context" must be a string.' });
+    }
+    if ((context || '').length > MAX_CONTEXT_LENGTH) {
+        return res.status(413).json({ error: 'Context too long.' });
+    }
+
+    const userTurn = context
+        ? `=== RETRIEVED CONTEXT START ===\n${context}\n=== RETRIEVED CONTEXT END ===\n\n=== USER QUESTION ===\n${question}`
+        : `The user asked a question, but no context was retrieved for it.\n\n=== USER QUESTION ===\n${question}\n\nState clearly that you don't have access to that information in your current context. Do not make up an answer.`;
 
     try {
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-        const result = await model.generateContent(prompt);
+        const model = genAI.getGenerativeModel({
+            model: 'gemini-2.5-flash',
+            systemInstruction: buildSystemInstruction({ isDevMode: Boolean(isDevMode), confidence: Number(confidence) || 1 })
+        });
+        const result = await model.generateContent(userTurn);
         return res.status(200).json({ text: result.response.text() });
     } catch (error) {
         console.error('Gemini chat error:', error);

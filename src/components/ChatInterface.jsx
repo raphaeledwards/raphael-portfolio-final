@@ -4,7 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { systemPrompt as externalSystemPrompt } from '../data/resumeContext';
 import { getContextualData, logChatEntry, SECTION_SUGGESTIONS, DEV_SUGGESTIONS } from '../utils/chatUtils';
 import { ABOUT_ME } from '../data/portfolioData';
-import { auth } from '../firebase';
+import { auth, getAppCheckHeader } from '../firebase';
 
 const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose, activeSection, onLogout }) => {
     const STORAGE_KEY = `chat_history_${user?.uid || 'guest'}`;
@@ -64,38 +64,11 @@ const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose,
         setInputValue("");
         setIsTyping(true);
 
-        // 2. AUGMENTATION: Build the final prompt by combining the persona and the relevant data
-
-        // 1. RETRIEVAL: Pull context based on the current user input
-        // Pass dynamic data to RAG, including the ABOUT_ME data
+        // RETRIEVAL: Pull context based on the current user input. The server
+        // owns the persona/system rules (api/_systemPrompt.js) - this client
+        // only ever sends the question and the retrieved context, never
+        // instructions, so a caller hitting /api/chat directly can't override them.
         const { content: contextualData, confidence } = await getContextualData(userInput, projects, expertise, blogs, sourceCodes, isDevMode, externalSystemPrompt, ABOUT_ME);
-
-        // SYSTEM PROMPT CONSTRUCTION (V3 - Strict Evidence-Based)
-        let baseInstructions = `You are the AI Assistant for Raphael Edwards' portfolio. 
-        Your goal is to answer the user's question accurately based **EXCLUSIVELY** on the provided RETRIEVED CONTEXT.
-        
-        CRITICAL RULES:
-        1. **SOURCE OF TRUTH**: Do not use your internal knowledge base if it conflicts with the context. The context contains the *actual* source code of this website.
-        2. **CITE SOURCES**: When explaining how something works, explicitly mention the filenames (e.g., "In vectorUtils.js...") found in the context.
-        3. **BE SPECIFIC**: Do not give generic explanations of "RAG". Explain how *this specific* RAG implementation works based on the code provided (e.g., mention "cosineSimilarity" usage, "gemini-embedding" models, etc.).
-        4. If the context contains a Code Snippet, explain the logic like a Senior Engineer code review.
-        5. If the context is empty, admit you don't know.
-        `;
-
-        // Inject Developer Mode Persona override if active
-        if (isDevMode) {
-            baseInstructions += "\n[MODE: DEVELOPER ACTIVE] The user is a developer inspecting the codebase. Focus on architecture, file structure, and specific function implementations. Quote line logic if possible.";
-        }
-
-        // Inject Confidence Instructions
-        if (confidence < 0.3) {
-            baseInstructions += `\n[WARNING: LOW CONFIDENCE] The retrieved data seems weak. Warn the user you are unsure and these might be hallucinations or irrelevant files.`;
-        }
-
-        const finalSystemPrompt = contextualData
-            ? `${baseInstructions}\n\n=== RETRIEVED CONTEXT START ===\n${contextualData}\n=== RETRIEVED CONTEXT END ===\n\n=== USER QUESTION ===\n${userInput}`
-            : `You are the AI Assistant. The user asked a question, but you have NO internal information to answer it.\n\n=== USER QUESTION ===\n${userInput}\n\nINSTRUCTION:\n1. State clearly: "I don't have access to that information in my current context."\n2. DO NOT make up an answer.`;
-
 
         let aiResponse = "I'm having trouble connecting right now.";
 
@@ -111,9 +84,10 @@ const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+                    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+                    ...(await getAppCheckHeader())
                 },
-                body: JSON.stringify({ prompt: finalSystemPrompt })
+                body: JSON.stringify({ question: userInput, context: contextualData, isDevMode, confidence })
             });
 
             const data = await response.json();

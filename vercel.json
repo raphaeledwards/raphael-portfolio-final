@@ -6,6 +6,27 @@
             "permanent": true
         }
     ],
+    "rewrites": [
+        { "source": "/wp-admin", "destination": "/api/canary?path=wp-admin" },
+        { "source": "/wp-admin/:path*", "destination": "/api/canary?path=wp-admin&sub=:path*" },
+        { "source": "/wp-login.php", "destination": "/api/canary?path=wp-login" },
+        { "source": "/wp-content/:path*", "destination": "/api/canary?path=wp-content&sub=:path*" },
+        { "source": "/xmlrpc.php", "destination": "/api/canary?path=xmlrpc" },
+        { "source": "/.env", "destination": "/api/canary?path=env" },
+        { "source": "/.env.:ext", "destination": "/api/canary?path=env&sub=:ext" },
+        { "source": "/.git/:path*", "destination": "/api/canary?path=git&sub=:path*" },
+        { "source": "/.aws/:path*", "destination": "/api/canary?path=aws&sub=:path*" },
+        { "source": "/.ssh/:path*", "destination": "/api/canary?path=ssh&sub=:path*" },
+        { "source": "/.well-known/pki-validation/:path*", "destination": "/api/canary?path=pki&sub=:path*" },
+        { "source": "/phpinfo.php", "destination": "/api/canary?path=phpinfo" },
+        { "source": "/admin.php", "destination": "/api/canary?path=admin-php" },
+        { "source": "/administrator/:path*", "destination": "/api/canary?path=administrator&sub=:path*" },
+        { "source": "/cgi-bin/:path*", "destination": "/api/canary?path=cgi-bin&sub=:path*" },
+        { "source": "/actuator/:path*", "destination": "/api/canary?path=actuator&sub=:path*" },
+        { "source": "/vendor/:path*", "destination": "/api/canary?path=vendor&sub=:path*" },
+        { "source": "/config.json", "destination": "/api/canary?path=config-json" },
+        { "source": "/server-status", "destination": "/api/canary?path=server-status" }
+    ],
     "headers": [
         {
             "source": "/(.*)",
@@ -13,7 +34,13 @@
                 { "key": "Vary", "value": "Accept" },
                 { "key": "X-Content-Type-Options", "value": "nosniff" },
                 { "key": "X-Frame-Options", "value": "DENY" },
-                { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+                { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+                { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
+                { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+                {
+                    "key": "Content-Security-Policy",
+                    "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.unsplash.com https://www.transparenttextures.com https://*.googleusercontent.com https://www.google-analytics.com; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://firebase.googleapis.com https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.gstatic.com https://firebaseappcheck.googleapis.com; frame-src https://*.firebaseapp.com https://www.google.com; form-action 'self'"
+                }
             ]
         }
     ]
