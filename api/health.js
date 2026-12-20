@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
+import { sendHealthAlert } from './_notify.js';
 
 // Synthetic health check for the AI pipeline.
 //
@@ -27,7 +28,10 @@ import { isRateLimited, getClientIp } from './_rateLimit.js';
 // URL leaks; a light per-IP rate limit is a second backstop.
 
 const RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
-const GEMINI_TIMEOUT_MS = 8000;
+// Checks run concurrently (see below), so the endpoint's total latency is ~the
+// slowest single check, not their sum. Keep these comfortably under a typical
+// uptime-monitor request timeout (~30s) even on a cold start.
+const GEMINI_TIMEOUT_MS = 7000;
 const REDIS_TIMEOUT_MS = 3000;
 
 const EMBED_MODEL = 'gemini-embedding-001';
@@ -93,23 +97,26 @@ export default async function handler(req, res) {
         branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
     };
 
-    const checks = [];
+    // Run every check CONCURRENTLY so total latency is ~the slowest single
+    // check, not their sum — otherwise two sequential Gemini calls on a cold
+    // start can exceed the uptime monitor's request timeout and false-page.
+    const checkPromises = [];
 
     if (!config.gemini) {
         // No key at all — don't bother calling Gemini; report it as the critical
         // failure it is.
-        checks.push({ name: 'config:gemini-key', critical: true, ok: false, ms: 0, error: 'GEMINI_API_KEY not set' });
+        checkPromises.push(Promise.resolve({ name: 'config:gemini-key', critical: true, ok: false, ms: 0, error: 'GEMINI_API_KEY not set' }));
     } else {
         const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-        checks.push(await runCheck({ name: 'embed', model: EMBED_MODEL, critical: true }, async () => {
+        checkPromises.push(runCheck({ name: 'embed', model: EMBED_MODEL, critical: true }, async () => {
             const model = genAI.getGenerativeModel({ model: EMBED_MODEL });
             const result = await model.embedContent('health check');
             const vec = result?.embedding?.values;
             if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
         }));
 
-        checks.push(await runCheck({ name: 'generate', model: GENERATE_MODEL, critical: true }, async () => {
+        checkPromises.push(runCheck({ name: 'generate', model: GENERATE_MODEL, critical: true }, async () => {
             const model = genAI.getGenerativeModel({
                 model: GENERATE_MODEL,
                 generationConfig: { maxOutputTokens: 8 },
@@ -122,7 +129,7 @@ export default async function handler(req, res) {
     // Redis is non-critical: if it's down the rate limiter silently falls back
     // to in-memory, so chat keeps working. Only probe it when configured.
     if (config.upstashRedis) {
-        checks.push(await runCheck({ name: 'redis', critical: false, timeoutMs: REDIS_TIMEOUT_MS }, async () => {
+        checkPromises.push(runCheck({ name: 'redis', critical: false, timeoutMs: REDIS_TIMEOUT_MS }, async () => {
             const resp = await fetch(`${REDIS_URL}/ping`, {
                 headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
             });
@@ -132,9 +139,16 @@ export default async function handler(req, res) {
         }));
     }
 
+    const checks = await Promise.all(checkPromises);
+
     const criticalFailed = checks.some(c => c.critical && !c.ok);
     const anyFailed = checks.some(c => !c.ok);
     const status = criticalFailed ? 'unhealthy' : anyFailed ? 'degraded' : 'ok';
+
+    // Push the failure DETAILS to Telegram — the uptime monitor only sees the
+    // HTTP status, so this is how the actual failed-check reasons reach you.
+    // Throttled + self-healing-notice inside sendHealthAlert; never throws.
+    await sendHealthAlert({ healthy: !criticalFailed, checks, deploy });
 
     return res.status(criticalFailed ? 503 : 200).json({
         status,
