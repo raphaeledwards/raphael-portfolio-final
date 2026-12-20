@@ -3,6 +3,7 @@ import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { requireFirebaseAuth } from './_verifyAuth.js';
 import { checkAppCheck } from './_verifyAppCheck.js';
 import { buildSystemInstruction } from './_systemPrompt.js';
+import { sendChatAlert } from './_notify.js';
 
 const MAX_QUESTION_LENGTH = 2000;
 const MAX_CONTEXT_LENGTH = 20000;
@@ -23,8 +24,9 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: 'Too many requests. Please slow down.' });
     }
 
+    let identity;
     try {
-        await requireFirebaseAuth(req);
+        identity = await requireFirebaseAuth(req);
     } catch {
         return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -64,7 +66,13 @@ export default async function handler(req, res) {
             systemInstruction: buildSystemInstruction({ isDevMode: Boolean(isDevMode), confidence: Number(confidence) || 1 })
         });
         const result = await model.generateContent(userTurn);
-        return res.status(200).json({ text: result.response.text() });
+        const text = result.response.text();
+
+        // Best-effort "who's using the chat" alert. Never fails the request:
+        // sendChatAlert swallows its own errors and is time-capped internally.
+        await sendChatAlert({ identity, question, answer: text, isDevMode, confidence });
+
+        return res.status(200).json({ text });
     } catch (error) {
         console.error('Gemini chat error:', error);
         return res.status(502).json({ error: error.message || 'Gemini request failed.' });
