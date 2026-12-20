@@ -4,24 +4,37 @@ import { isRateLimited, getClientIp } from './_rateLimit.js';
 // Synthetic health check for the AI pipeline.
 //
 // Purpose: catch "prod silently broke" failures that neither Dependabot (npm
-// CVEs) nor the Telegram alert (fires only on SUCCESSFUL chats) can see — a
-// retired/renamed Gemini model, a revoked/missing API key, an exhausted quota,
-// or a Gemini outage. It exercises the SAME two upstream models the chat
-// depends on (embedding + generation) with real 1-shot calls, so if either is
-// broken this returns 503 and an external monitor (e.g. UptimeRobot) pages you.
+// CVEs) nor the Telegram chat alert (fires only on SUCCESSFUL chats) can see —
+// a retired/renamed Gemini model, a revoked/missing API key, an exhausted
+// quota, or a Gemini outage. It exercises the SAME two models the chat depends
+// on (embedding + generation) with real 1-shot calls.
 //
 // Setup:
 //   1. Set HEALTH_CHECK_TOKEN to a random secret in Vercel.
 //   2. Point a free uptime monitor at:
 //        https://<domain>/api/health?token=<HEALTH_CHECK_TOKEN>
-//      on a 5-minute interval, alerting to Telegram on a non-200 status.
+//      on a 5-minute interval, alerting on a non-200 status.
+//
+// Status / HTTP mapping:
+//   - "ok"        -> 200  (all checks pass)
+//   - "degraded"  -> 200  (a NON-critical dependency failed; chat still works,
+//                          so the monitor must NOT page — but it's visible here)
+//   - "unhealthy" -> 503  (a CRITICAL check failed; chat is broken; page me)
+// Critical = embed + generate (chat can't work without them). Non-critical =
+// Redis (the rate limiter falls back to in-memory if it's down).
 //
 // The token guard keeps this from being an open, quota-burning endpoint if the
-// URL leaks; a light per-IP rate limit is a second backstop (a 5-min monitor
-// hits it far below the cap).
+// URL leaks; a light per-IP rate limit is a second backstop.
 
 const RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
 const GEMINI_TIMEOUT_MS = 8000;
+const REDIS_TIMEOUT_MS = 3000;
+
+const EMBED_MODEL = 'gemini-embedding-001';
+const GENERATE_MODEL = 'gemini-2.5-flash';
+
+const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 
 function withTimeout(promise, ms, label) {
     return Promise.race([
@@ -33,18 +46,23 @@ function withTimeout(promise, ms, label) {
 }
 
 // Run a check, returning a structured result instead of throwing so we can
-// report every dependency's status in one response.
-async function runCheck(label, fn) {
+// report every dependency's status in one response. `critical` decides whether
+// a failure flips the overall status to unhealthy (503) or just degraded (200).
+async function runCheck({ name, model, critical, timeoutMs = GEMINI_TIMEOUT_MS }, fn) {
     const start = Date.now();
+    const base = { name, critical };
+    if (model) base.model = model;
     try {
-        await withTimeout(fn(), GEMINI_TIMEOUT_MS, label);
-        return { name: label, ok: true, ms: Date.now() - start };
+        await withTimeout(fn(), timeoutMs, name);
+        return { ...base, ok: true, ms: Date.now() - start };
     } catch (err) {
-        return { name: label, ok: false, ms: Date.now() - start, error: err.message };
+        return { ...base, ok: false, ms: Date.now() - start, error: err.message };
     }
 }
 
 export default async function handler(req, res) {
+    const startedAt = Date.now();
+
     // Token guard. A missing/mismatched token looks like a 404 to strangers so
     // the endpoint isn't even discoverable as "a health check to hammer".
     const expected = process.env.HEALTH_CHECK_TOKEN;
@@ -57,37 +75,73 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: 'Too many requests.' });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        return res.status(503).json({
-            status: 'unhealthy',
-            checks: [{ name: 'config', ok: false, error: 'GEMINI_API_KEY not set' }],
-        });
+    // Which critical config is present on THIS deploy (booleans only — never
+    // echo secret values, even though the endpoint is token-gated).
+    const config = {
+        gemini: Boolean(process.env.GEMINI_API_KEY),
+        firebaseProject: Boolean(process.env.VITE_FIREBASE_PROJECT_ID),
+        upstashRedis: Boolean(REDIS_URL && REDIS_TOKEN),
+        telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+        appCheckEnforced: process.env.APP_CHECK_ENFORCE === 'true',
+    };
+
+    // Which build is live — correlate an incident to a deploy at a glance.
+    const deploy = {
+        env: process.env.VERCEL_ENV || 'unknown',
+        region: process.env.VERCEL_REGION || 'unknown',
+        commit: (process.env.VERCEL_GIT_COMMIT_SHA || 'unknown').slice(0, 7),
+        branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
+    };
+
+    const checks = [];
+
+    if (!config.gemini) {
+        // No key at all — don't bother calling Gemini; report it as the critical
+        // failure it is.
+        checks.push({ name: 'config:gemini-key', critical: true, ok: false, ms: 0, error: 'GEMINI_API_KEY not set' });
+    } else {
+        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+        checks.push(await runCheck({ name: 'embed', model: EMBED_MODEL, critical: true }, async () => {
+            const model = genAI.getGenerativeModel({ model: EMBED_MODEL });
+            const result = await model.embedContent('health check');
+            const vec = result?.embedding?.values;
+            if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
+        }));
+
+        checks.push(await runCheck({ name: 'generate', model: GENERATE_MODEL, critical: true }, async () => {
+            const model = genAI.getGenerativeModel({
+                model: GENERATE_MODEL,
+                generationConfig: { maxOutputTokens: 8 },
+            });
+            const result = await model.generateContent('Reply with the single word OK.');
+            if (!result?.response?.text()) throw new Error('empty generation');
+        }));
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
+    // Redis is non-critical: if it's down the rate limiter silently falls back
+    // to in-memory, so chat keeps working. Only probe it when configured.
+    if (config.upstashRedis) {
+        checks.push(await runCheck({ name: 'redis', critical: false, timeoutMs: REDIS_TIMEOUT_MS }, async () => {
+            const resp = await fetch(`${REDIS_URL}/ping`, {
+                headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
+            });
+            if (!resp.ok) throw new Error(`Upstash responded ${resp.status}`);
+            const json = await resp.json();
+            if (json?.result !== 'PONG') throw new Error('unexpected ping reply');
+        }));
+    }
 
-    // Same models as api/embed.js and api/chat.js — this is the point: if a
-    // model id dies upstream, the real endpoints and this check fail together.
-    const checks = [];
-    checks.push(await runCheck('embed:gemini-embedding-001', async () => {
-        const model = genAI.getGenerativeModel({ model: 'gemini-embedding-001' });
-        const result = await model.embedContent('health check');
-        const vec = result?.embedding?.values;
-        if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
-    }));
-    checks.push(await runCheck('generate:gemini-2.5-flash', async () => {
-        const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
-            generationConfig: { maxOutputTokens: 8 },
-        });
-        const result = await model.generateContent('Reply with the single word OK.');
-        if (!result?.response?.text()) throw new Error('empty generation');
-    }));
+    const criticalFailed = checks.some(c => c.critical && !c.ok);
+    const anyFailed = checks.some(c => !c.ok);
+    const status = criticalFailed ? 'unhealthy' : anyFailed ? 'degraded' : 'ok';
 
-    const healthy = checks.every(c => c.ok);
-    return res.status(healthy ? 200 : 503).json({
-        status: healthy ? 'ok' : 'unhealthy',
+    return res.status(criticalFailed ? 503 : 200).json({
+        status,
+        timestamp: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        deploy,
+        config,
         checks,
     });
 }
