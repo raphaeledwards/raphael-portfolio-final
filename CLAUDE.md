@@ -20,9 +20,11 @@ If chat breaks again in the future, the most likely causes, in order: `GEMINI_AP
 
 Note: `@firebase/util@1.15.4` declares `engines.node >=24.12.0`; local was 24.11.1 (EBADENGINE warning only — build fine, and Vercel's build passed, so its runtime is ≥24.12).
 
-### Tabled by request
+### Shared-storage rate limiting — CODE DONE, awaiting Upstash provisioning (2026-12-20)
 
-- **Shared-storage rate limiting** (Upstash Redis, replacing the in-memory per-instance limiter in `api/_rateLimit.js`) — explicitly paused, not forgotten. Needs an Upstash database provisioned before any code changes.
+`api/_rateLimit.js` was rewritten so `isRateLimited` is **async** and uses Upstash Redis (fixed-window `INCR` + `PEXPIRE NX` over the REST API) whenever `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (or the `KV_*` aliases Vercel's integration sets) are present. Absent those env vars it falls back to the original per-instance in-memory limiter; on an Upstash error it also falls back rather than failing the request (auth + App Check still gate the endpoint). `chat.js` and `embed.js` now `await isRateLimited(...)`. **Behaviorally identical in prod until the env vars exist**, so it shipped safely.
+
+To activate: provision an Upstash Redis DB (easiest via Vercel → Integrations → Upstash, which auto-sets the env vars) and redeploy — no code change needed. The Redis REST path is the one thing **not yet runtime-tested** (no live Upstash at ship time); verify the `429` path once provisioned. In-memory fallback + IP extraction were tested.
 
 ---
 
