@@ -17,7 +17,7 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'AI configuration missing on the server.' });
     }
 
-    if (isRateLimited(getClientIp(req), RATE_LIMIT)) {
+    if (await isRateLimited(getClientIp(req), RATE_LIMIT)) {
         return res.status(429).json({ error: 'Too many requests. Please slow down.' });
     }
 
