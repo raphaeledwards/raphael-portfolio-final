@@ -12,13 +12,13 @@ A security-hardening pass (2026-12-14) touched `api/chat.js`, `api/embed.js`, `s
 
 If chat breaks again in the future, the most likely causes, in order: `GEMINI_API_KEY` unset/invalid in Vercel, the key not being an AI-Studio key, or a caller sending the old `{ prompt }` shape instead of `{ question, context, isDevMode, confidence }`.
 
-### Dependency upgrades — one left, deferred to the same QA pass
+### ~~Dependency upgrades~~ — RESOLVED 2026-12-20 (Dependabot queue now empty)
 
 `npm audit fix` cleared `cross-spawn` / `websocket-driver` / a `semver` ReDoS (all non-breaking). **Vite was bumped 5.x → 6.4.6** (2026-12-20) — resolved a critical dev-server-only RCE (GHSA-p4f5-76q4-ffq7, CVE-2026-140097) plus the `esbuild` alert (6.4.6 pins `esbuild@^0.25.0`). Confirmed safe via full build + prerender pipeline + dev-server smoke test; `@vitejs/plugin-react@4.7.0` already supports Vite 6. *(Correction: an earlier version of this note said this needed `vite@8.x` — it didn't; 6.4.6 was enough.)*
 
-Only one remains, needing a breaking major bump — deliberately not forced through blind:
+**`firebase` 12.6.0 → 13.5.1 merged 2026-12-20** (Dependabot PR #8, squashed as `61f862d`) — pulled `@grpc/grpc-js` `~1.9.0` → `~1.14.7`, clearing the last two open alerts (a **high**-severity `getAuthContext` cert-verification bug + a **low**-severity error-message leak). `npm audit` now reports **0 vulnerabilities** and the Dependabot queue is empty. None of the v13 breaking changes touched us (Firebase AI Logic — unused, we use `@google/generative-ai`; `UpdateData<T>` — TS-only; ES5/native-fetch — fine on Node 24). Verified via clean install, full build + prerender, dev-server smoke test (all firebase/* imports resolve), and the `@grpc/grpc-js` Node lib confirmed still absent from the browser `dist/` bundle (the only "grpc" string there is the `grpcFlowControlWindow` Firestore config prop). On prod post-deploy: home loads 200 and `/api/chat` correctly returns `401 {"error":"Sign in required."}` for an unauthenticated request (App Check guard runs, no 500). The authenticated round-trip (sign-in → App Check token → real Gemini reply) was **confirmed working live by Raphael 2026-12-20** — bump fully verified end-to-end.
 
-- **`@grpc/grpc-js`** (via `firebase`) → needs `firebase@13.x` (currently `12.6.0`). Low real risk — it's the Node-only Firestore gRPC path, confirmed absent from the browser `dist/` bundle — but still needs the chat/auth flow re-tested after the bump, since `firebase` is also what Auth/Firestore run on. Do this together with the App Check/Gemini QA pass above, once `GEMINI_API_KEY` exists.
+Note: `@firebase/util@1.15.4` declares `engines.node >=24.12.0`; local was 24.11.1 (EBADENGINE warning only — build fine, and Vercel's build passed, so its runtime is ≥24.12).
 
 ### Tabled by request
 
