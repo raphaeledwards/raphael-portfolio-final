@@ -6,17 +6,11 @@
 
 ## 🔴 Active / pending
 
-### AI endpoint hardening — App Check verified live, Gemini key still needed
+### ~~AI endpoint hardening~~ — RESOLVED 2026-12-20
 
-A security-hardening pass (2026-12-14) touched `api/chat.js`, `api/embed.js`, `src/firebase.js`, `src/components/ChatInterface.jsx`, and `firestore.rules`.
+A security-hardening pass (2026-12-14) touched `api/chat.js`, `api/embed.js`, `src/firebase.js`, `src/components/ChatInterface.jsx`, and `firestore.rules`. **Closed out 2026-12-20**: a real `GEMINI_API_KEY` was set (note: must be an AI-Studio-issued key, `https://aistudio.google.com/apikey`, and the env var name must be exactly `GEMINI_API_KEY` with no `VITE_` prefix — a prefixed name would inline the secret into the public client bundle), and a real chat response was confirmed live with no AppCheck/auth errors. App Check uses `ReCaptchaEnterpriseProvider` (not `ReCaptchaV3Provider` — Google deprecated the classic v3-only App Check provider in favor of "Fraud Defense"/Enterprise). `APP_CHECK_ENFORCE=true` is now set, so App Check actively blocks unverified requests rather than just logging them.
 
-**App Check is confirmed working end-to-end as of 2026-12-20** — `X-Firebase-AppCheck` is present on live requests with a valid `recaptcha_enterprise`-provider token. Client uses `ReCaptchaEnterpriseProvider` (not `ReCaptchaV3Provider` — Google deprecated the classic v3-only App Check provider; the Firebase console now registers keys under "Fraud Defense"/Enterprise, so the client provider class had to match). `APP_CHECK_ENFORCE` is still unset (soft-rollout/logging-only) — flip to `true` once comfortable, see below.
-
-**Still blocked:** no working `GEMINI_API_KEY`, so the actual chat response has never been tested. Both `/api/chat` and `/api/embed` currently 500 with `"AI configuration missing on the server."` — that's expected, not a regression.
-
-> **If asked to debug "chat is broken" — this is almost certainly it. Check `GEMINI_API_KEY` is set in Vercel before assuming a new bug.**
-
-**Close-out condition:** don't mark this resolved until someone with a working Gemini key has driven the live chat UI and confirmed a real response comes back. Once confirmed, also flip `APP_CHECK_ENFORCE=true` in Vercel (App Check itself is already verified working — enforcement was deliberately left off only until a real chat response could be confirmed end-to-end).
+If chat breaks again in the future, the most likely causes, in order: `GEMINI_API_KEY` unset/invalid in Vercel, the key not being an AI-Studio key, or a caller sending the old `{ prompt }` shape instead of `{ question, context, isDevMode, confidence }`.
 
 ### Dependency upgrades — one left, deferred to the same QA pass
 
