@@ -2,7 +2,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
-import { initializeAppCheck, ReCaptchaV3Provider, getToken as getAppCheckToken } from "firebase/app-check";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from "firebase/app-check";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -38,8 +38,13 @@ try {
   // treats a missing token as a soft failure until APP_CHECK_ENFORCE is set,
   // so this is safe to roll out gradually.
   if (import.meta.env.VITE_RECAPTCHA_SITE_KEY) {
+    // The Firebase console now registers App Check reCAPTCHA keys under
+    // "Fraud Defense" (reCAPTCHA Enterprise) - the classic v3-only provider
+    // option is deprecated/disabled for new registrations. The provider
+    // class here must match how the key is registered server-side, or every
+    // token exchange 400s.
     appCheck = initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),
+      provider: new ReCaptchaEnterpriseProvider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),
       isTokenAutoRefreshEnabled: true
     });
   }
