@@ -18,14 +18,13 @@ A security-hardening pass (2026-12-14) touched `api/chat.js`, `api/embed.js`, `s
 
 **Close-out condition:** don't mark this resolved until someone with a working Gemini key has driven the live chat UI and confirmed a real response comes back. Once confirmed, also flip `APP_CHECK_ENFORCE=true` in Vercel (App Check itself is already verified working — enforcement was deliberately left off only until a real chat response could be confirmed end-to-end).
 
-### Dependency upgrades — deferred to the same QA pass
+### Dependency upgrades — one left, deferred to the same QA pass
 
-`npm audit fix` already cleared the `cross-spawn` / `websocket-driver` alerts (non-breaking). Two remain, both needing a breaking major bump — deliberately not forced through blind:
+`npm audit fix` cleared `cross-spawn` / `websocket-driver` / a `semver` ReDoS (all non-breaking). **Vite was bumped 5.x → 6.4.6** (2026-12-20) — resolved a critical dev-server-only RCE (GHSA-p4f5-76q4-ffq7, CVE-2026-140097) plus the `esbuild` alert (6.4.6 pins `esbuild@^0.25.0`). Confirmed safe via full build + prerender pipeline + dev-server smoke test; `@vitejs/plugin-react@4.7.0` already supports Vite 6. *(Correction: an earlier version of this note said this needed `vite@8.x` — it didn't; 6.4.6 was enough.)*
 
-- **`@grpc/grpc-js`** (via `firebase`) → needs `firebase@13.x` (currently `12.6.0`). Low real risk — it's the Node-only Firestore gRPC path, confirmed absent from the browser `dist/` bundle — but still needs the chat/auth flow re-tested after the bump.
-- **`esbuild`** (via `vite`) → needs `vite@8.x` (currently `^5.0.8`). Only exploitable against a `vite dev` server exposed to the network, not the deployed static build. Still a 3-major jump that could break build config/plugins.
+Only one remains, needing a breaking major bump — deliberately not forced through blind:
 
-Do both together with the App Check QA pass above, once `GEMINI_API_KEY` exists.
+- **`@grpc/grpc-js`** (via `firebase`) → needs `firebase@13.x` (currently `12.6.0`). Low real risk — it's the Node-only Firestore gRPC path, confirmed absent from the browser `dist/` bundle — but still needs the chat/auth flow re-tested after the bump, since `firebase` is also what Auth/Firestore run on. Do this together with the App Check/Gemini QA pass above, once `GEMINI_API_KEY` exists.
 
 ### Tabled by request
 
