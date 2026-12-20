@@ -97,6 +97,22 @@ export default async function handler(req, res) {
         branch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
     };
 
+    // Manual test hook: /api/health?token=...&simulate=down fires a clearly
+    // marked TEST Telegram alert (bypassing the real throttle) without calling
+    // any model or affecting the monitored URL (which carries no simulate flag).
+    if (req.query?.simulate === 'down') {
+        const simulated = [{
+            name: 'embed', model: EMBED_MODEL, critical: true, ok: false, ms: 0,
+            error: 'SIMULATED failure — manual test, no real model was called',
+        }];
+        await sendHealthAlert({ healthy: false, checks: simulated, deploy, test: true });
+        return res.status(200).json({
+            simulated: true,
+            note: 'Test alert sent to Telegram (bypassed the real down-throttle). No models were called; real health is unaffected.',
+            checks: simulated,
+        });
+    }
+
     // Run every check CONCURRENTLY so total latency is ~the slowest single
     // check, not their sum — otherwise two sequential Gemini calls on a cold
     // start can exceed the uptime monitor's request timeout and false-page.

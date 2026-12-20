@@ -119,12 +119,15 @@ export async function sendChatAlert({ identity, question, answer, isDevMode, con
 const HEALTH_ALERT_KEY = 'health:down_alerted';
 const HEALTH_ALERT_TTL_MS = 60 * 60 * 1000; // re-alert at most hourly while down
 
-export async function sendHealthAlert({ healthy, checks, deploy }) {
+export async function sendHealthAlert({ healthy, checks, deploy, test = false }) {
     const commit = deploy?.commit ? ` · build ${esc(deploy.commit)}` : '';
+    const tag = test ? '🧪 <b>[TEST]</b> ' : '';
 
     if (!healthy) {
+        // A manual test always sends and NEVER touches the real down-throttle
+        // key, so firing a test can't suppress a genuine alert for the next hour.
         let shouldSend = true;
-        if (REDIS_ENABLED) {
+        if (!test && REDIS_ENABLED) {
             try {
                 // SET NX PX: only the first failed probe within the TTL window
                 // acquires the key and sends; later probes see it set and skip.
@@ -141,7 +144,7 @@ export async function sendHealthAlert({ healthy, checks, deploy }) {
                 .map(c => `• <b>${esc(c.name)}</b>${c.model ? ` (${esc(c.model)})` : ''}: ${esc(c.error || 'failed')}`)
                 .join('\n');
             await sendTelegram(
-                `🚨 <b>Portfolio AI pipeline: DOWN</b>${commit}\n\n${failed || 'health check failed'}`
+                `🚨 ${tag}<b>Portfolio AI pipeline: DOWN</b>${commit}\n\n${failed || 'health check failed'}`
             );
         }
         return;
