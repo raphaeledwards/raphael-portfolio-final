@@ -1,0 +1,34 @@
+# Dependabot version updates.
+#
+# Security updates (the alert-driven PRs, like the firebase/grpc-js bump) are
+# controlled separately in the repo's Security settings and are UNAFFECTED by
+# this file — they keep arriving regardless of the rules below.
+#
+# This config adds *routine* version-update PRs: one grouped PR per week for
+# minor + patch bumps, with major bumps deliberately ignored so React 19 /
+# Tailwind 4 / Vite 8-style breaking migrations don't show up as noise. Do
+# those on purpose, not reactively.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Skip major (breaking) version-update PRs. Security updates for majors
+      # still come through the separate security-alert channel.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
