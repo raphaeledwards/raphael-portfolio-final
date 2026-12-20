@@ -23,6 +23,13 @@ export const DEV_SUGGESTIONS = [
 
 const STOP_WORDS = ["what", "where", "when", "who", "how", "your", "the", "and", "for", "with", "that", "this", "from", "have", "about", "tell", "show", "give"];
 
+// Keep the assembled RAG context under the server's hard cap (api/chat.js
+// MAX_CONTEXT_LENGTH = 20000) with margin, or /api/chat 413s. CODE docs embed
+// a whole source file each, so they're the only ones that can blow the budget
+// — cap each one, then clamp the final string as a belt-and-suspenders guard.
+const MAX_CODE_CHARS = 3500;
+const MAX_CONTEXT_CHARS = 18000;
+
 // --- UTILITY: RAG RETRIEVAL ---
 // --- UTILITY: RAG RETRIEVAL (STRICT HYBRID SEARCH V3) ---
 export const getContextualData = async (query, projects = [], expertise = [], blogs = [], sourceCodes = [], isDevMode = false, systemContext = "", aboutMe = null) => {
@@ -164,13 +171,24 @@ export const getContextualData = async (query, projects = [], expertise = [], bl
         if (docType === 'PROJECT') return `[PROJECT: ${doc.title}]\n${doc.description}\nTechnolgies: ${doc.tags?.join(', ')}`;
         if (docType === 'EXPERTISE') return `[EXPERTISE: ${doc.title}]\n${doc.description}`;
         if (docType === 'BLOG') return `[BLOG: ${doc.title}]\n${doc.excerpt}\n${doc.content?.slice(0, 300)}...`;
-        if (docType === 'CODE') return `[SOURCE CODE: ${doc.title}]\n${doc.description}\n---CODE START---\n${doc.content}\n---CODE END---`;
+        if (docType === 'CODE') {
+            const code = doc.content?.length > MAX_CODE_CHARS
+                ? `${doc.content.slice(0, MAX_CODE_CHARS)}\n… [truncated]`
+                : doc.content;
+            return `[SOURCE CODE: ${doc.title}]\n${doc.description}\n---CODE START---\n${code}\n---CODE END---`;
+        }
         if (docType === 'ABOUT') return `[BIOGRAPHY]\nBio: ${doc.bio}\nPhilosophy: ${doc.leadershipPhilosophy}\nTechnical Background: ${doc.technicalBackground}`;
         if (docType === 'PERSONA') return `[SYSTEM IDENTITY]\n${doc.content}`;
 
         // Fallback: Return raw content if type is still unknown, but no error log needed.
         return `[DOC: ${doc.title}]\n${JSON.stringify(doc, null, 2)}`;
     }).join('\n\n------------------------\n\n');
+
+    // Hard safety clamp: even after per-doc caps, four docs plus the persona
+    // could in theory exceed the server limit. Never let /api/chat 413.
+    const clampedContent = formattedContent.length > MAX_CONTEXT_CHARS
+        ? `${formattedContent.slice(0, MAX_CONTEXT_CHARS)}\n… [context truncated]`
+        : formattedContent;
 
     // console.log("[RAG Context Constructed]"); // Clean logs
 
@@ -189,7 +207,7 @@ export const getContextualData = async (query, projects = [], expertise = [], bl
         confidence = 0.7;
     }
 
-    return { content: formattedContent, confidence };
+    return { content: clampedContent, confidence };
 };
 
 // --- UTILITY: LOGGING ---
