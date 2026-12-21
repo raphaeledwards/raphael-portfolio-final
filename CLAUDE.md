@@ -28,9 +28,9 @@ Chat was being served by an unintended rerouted model (`gemini-3.5-flash-lite`).
 - ☑ **Verified live** via `/api/health` (`7289e73`): `generate` → `gemini-3.6-flash`, `ok: true`. Caught & fixed a probe bug en route: the health check's `maxOutputTokens: 8` was consumed by the thinking model's reasoning budget → false "empty generation" 503; raised to 512 (real chat has no cap, was never affected).
 - Note: `gemini-3.6-flash` has no announced shutdown date as of 2026-12-20.
 
-### 🔴 FOUND 2026-12-20 — App Check enforcement is OFF in prod (config, needs Raphael)
+### ~~App Check enforcement OFF in prod~~ — ☑ RESOLVED 2026-12-20
 The `/api/health` `config.appCheckEnforced` flag reads **false** in production, but CLAUDE.md's "AI endpoint hardening" note claims `APP_CHECK_ENFORCE=true` was set. `api/_verifyAppCheck.js` only *blocks* unverified requests when `APP_CHECK_ENFORCE === 'true'` (exact string) — so App Check is currently log-only, and a script with a self-minted anonymous Firebase Auth token could call `/api/chat`/`/api/embed` directly (auth + rate limits still apply). 
-- ☐ **AWAITING RAPHAEL:** set `APP_CHECK_ENFORCE=true` (exact lowercase, no whitespace) in Vercel **Production**, redeploy, then confirm `/api/health` shows `appCheckEnforced: true`.
+- ☑ Raphael set `APP_CHECK_ENFORCE=true` in Vercel Production + redeployed (`f57a9f9`); `/api/health` confirms `appCheckEnforced: true` and chat still works (so enforcement doesn't block legitimate browser traffic).
 
 ### Milestone 2 — Migrate off the deprecated Gemini SDK  ☑ DONE (health-verified live 2026-12-20; one user check pending)
 `@google/generative-ai` was EOL (support ended 2025-11-30); migrated to `@google/genai@^3.12`.
@@ -38,7 +38,7 @@ The `/api/health` `config.appCheckEnforced` flag reads **false** in production, 
 - ☑ Converted `api/chat.js`, `api/embed.js`, `api/health.js`; removed old pkg. Response shapes unchanged (`{text,model}` / `{embedding}`) so clients untouched. Model ids unchanged; both SDKs hit the same REST endpoint so stored embeddings stay compatible (no re-index).
 - ☑ Code review (medium): no code bugs; one verification item — embedding vector continuity across SDKs (can't be proven by build).
 - ☑ Verified live via `/api/health` (`41d64ef`): both `embed` and `generate` ok through the new SDK. Build + prerender pass; 0 vulns.
-- ☐ **AWAITING RAPHAEL (closes the review's verification item):** do one real signed-in chat and confirm retrieval still works (relevant answer + confidence bar), proving the new SDK's embeddings still align with the Firestore vectors. Expected fine (same model/endpoint), but confirm.
+- ☑ Live chat confirmed working by Raphael 2026-12-20 (with App Check enforcement on) — closes the review's embedding-continuity verification; new SDK's embeddings align with the Firestore vectors as expected.
 
 ### Milestone 3 — Broaden `/api/health` coverage  ☐
 Today it checks: Gemini generate (critical), Gemini embed (critical), Upstash Redis (non-critical). Add the realistically server-checkable deps:

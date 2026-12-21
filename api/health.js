@@ -34,6 +34,12 @@ const RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
 // uptime-monitor request timeout (~30s) even on a cold start.
 const GEMINI_TIMEOUT_MS = 7000;
 const REDIS_TIMEOUT_MS = 3000;
+const HTTP_TIMEOUT_MS = 3000; // for lightweight dependency-reachability probes
+
+// Google's public key endpoints that api/_verifyAuth.js and api/_verifyAppCheck.js
+// depend on to validate every authenticated request.
+const AUTH_JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const APPCHECK_JWKS_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
 
 const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
@@ -158,6 +164,37 @@ export default async function handler(req, res) {
         }));
     }
 
+    // Dependency-reachability probes. These are non-critical: Google's JWKS
+    // endpoints are cached by `jose` (so a brief blip doesn't instantly break
+    // live auth), and they're Google infra we can't fix — so a failure here is
+    // "degraded, look into it" (HTTP 200), not a page (503). They still give
+    // visibility that the auth/attestation/alert dependencies are alive.
+    checkPromises.push(runCheck({ name: 'auth-jwks', critical: false, timeoutMs: HTTP_TIMEOUT_MS }, async () => {
+        const resp = await fetch(AUTH_JWKS_URL);
+        if (!resp.ok) throw new Error(`Auth JWKS responded ${resp.status}`);
+        const json = await resp.json();
+        if (!json.keys?.length) throw new Error('no signing keys returned');
+    }));
+
+    checkPromises.push(runCheck({ name: 'appcheck-jwks', critical: false, timeoutMs: HTTP_TIMEOUT_MS }, async () => {
+        const resp = await fetch(APPCHECK_JWKS_URL);
+        if (!resp.ok) throw new Error(`App Check JWKS responded ${resp.status}`);
+        const json = await resp.json();
+        if (!json.keys?.length) throw new Error('no App Check keys returned');
+    }));
+
+    // The Telegram alert channel itself — verify the bot token is valid and the
+    // API is reachable, so a broken alerting path is visible here rather than
+    // only discovered when an alert silently fails to send. Only if configured.
+    if (config.telegram) {
+        checkPromises.push(runCheck({ name: 'telegram', critical: false, timeoutMs: HTTP_TIMEOUT_MS }, async () => {
+            const resp = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getMe`);
+            if (!resp.ok) throw new Error(`Telegram responded ${resp.status}`);
+            const json = await resp.json();
+            if (!json.ok) throw new Error('getMe returned ok:false');
+        }));
+    }
+
     const checks = await Promise.all(checkPromises);
 
     const criticalFailed = checks.some(c => c.critical && !c.ok);
@@ -176,5 +213,10 @@ export default async function handler(req, res) {
         deploy,
         config,
         checks,
+        // Be explicit about coverage gaps rather than silently omitting them.
+        // Firestore uses the client SDK only; a server-side read would need the
+        // Firebase Admin SDK + a service-account secret this project avoids, so
+        // /api/health cannot currently prove Firestore is up.
+        notChecked: ['firestore (needs Firebase Admin SDK + service-account credential)'],
     });
 }
