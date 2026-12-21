@@ -40,13 +40,13 @@ The `/api/health` `config.appCheckEnforced` flag reads **false** in production, 
 - ☑ Verified live via `/api/health` (`41d64ef`): both `embed` and `generate` ok through the new SDK. Build + prerender pass; 0 vulns.
 - ☑ Live chat confirmed working by Raphael 2026-12-20 (with App Check enforcement on) — closes the review's embedding-continuity verification; new SDK's embeddings align with the Firestore vectors as expected.
 
-### Milestone 3 — Broaden `/api/health` coverage  ☐
-Today it checks: Gemini generate (critical), Gemini embed (critical), Upstash Redis (non-critical). Add the realistically server-checkable deps:
-- ☐ **Firebase Auth JWKS** reachability — GET `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`, assert keys returned. *Critical* (auth gates chat/embed).
-- ☐ **Telegram Bot API** — `getMe` with the bot token; verifies the alert channel itself is alive. *Non-critical.*
-- ☐ **Firebase App Check** endpoint reachability (`firebaseappcheck.googleapis.com`). *Non-critical* (shallow — full attestation needs a real token).
-- ☐ **Known gap to document, not silently skip:** Firestore is **not** server-checkable today — the app uses the client SDK only; a real server-side read needs the Admin SDK + a service-account secret this project deliberately avoids. Decide: accept the gap, or add a service account (stretch). Until then `/api/health` does NOT prove Firestore is up.
-- ☐ (Optional) Unsplash image HEAD check — cosmetic only; probably skip.
+### Milestone 3 — Broaden `/api/health` coverage  ☑ DONE (verified live 2026-12-20, `4f41cdc`)
+Checks now: `embed` + `generate` (critical), `redis` + `auth-jwks` + `appcheck-jwks` + `telegram` (non-critical). All green live.
+- ☑ **Firebase Auth JWKS** reachability (`AUTH_JWKS_URL`). Made it *non-critical* (not critical as first planned): Google's JWKS are `jose`-cached so a brief blip doesn't instantly break live auth, and it's infra we can't fix — so it's visibility (degraded/200), not a false page. Live: `ok` (77ms) — confirmed the endpoint returns JWKS `{keys:[…]}` (the code-review assumption).
+- ☑ **Telegram Bot API** `getMe` — verifies the alert channel itself. Non-critical. Live: `ok`.
+- ☑ **Firebase App Check** JWKS reachability. Non-critical. Live: `ok`.
+- ☑ **Firestore gap documented in the payload** via a `notChecked` field (not silently skipped) — client SDK only; a server read needs the Admin SDK + a service-account secret this project avoids. Decision deferred: accept the gap for now. (Stretch: add a service account to probe a tiny Firestore read.)
+- Skipped Unsplash HEAD check (cosmetic).
 
 ### Milestone 4 — Proactive deprecation watch  ☐
 Catch the *next* retirement with lead time instead of at breakage (this audit is exactly what it would automate).
@@ -60,6 +60,7 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
 ### Session Log (append newest at top)
+- **2026-12-20 (e)** — M3 ☑ `/api/health` broadened: added non-critical `auth-jwks`, `appcheck-jwks`, `telegram` probes + a `notChecked` field for the Firestore gap. Verified live (`4f41cdc`): all 6 checks ok, `appCheckEnforced:true`. Code-review finding (JWKS shape) confirmed resolved. App Check + M2 chat items also closed. Remaining: M4 (deprecation watch), M5 (dep hygiene), + new candidate: zero automated test coverage on `api/*`.
 - **2026-12-20 (d)** — M2 ☑ SDK migrated to `@google/genai@^3.12` across chat/embed/health; verified live via `/api/health` (`41d64ef`) — both Gemini calls ok through the new SDK. Code review clean (1 verification item: embedding continuity → needs one real chat to close). Still open for Raphael: set `APP_CHECK_ENFORCE=true` (enforcement off in prod), and the M2 live-chat retrieval check. Next: M3 (broaden health coverage) or M4/M5.
 - **2026-12-20 (c)** — M1 ☑ verified live (`7289e73`): `/api/health` generate → `gemini-3.6-flash` ok. Fixed a probe bug (thinking-model ate `maxOutputTokens:8` → false 503; raised to 512). Health check also surfaced a real security finding: **App Check enforcement is OFF in prod** (`appCheckEnforced:false`) — logged as a new item for Raphael (env var). Proceeding to M2.
 - **2026-12-20 (b)** — M1 code shipped (`203ca9b`): chat model → `gemini-3.6-flash`, model ids centralized in `api/_models.js`, code-review finding fixed (server reports model, client logs it). Awaiting Raphael's live verify post-deploy. Next up: M2 (SDK migration) once M1 is confirmed live.
