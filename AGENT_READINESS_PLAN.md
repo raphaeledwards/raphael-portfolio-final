@@ -2,7 +2,9 @@
 
 **Goal:** Take the agent-readiness score from 47 → 90+ so an AI agent fetching the site with plain HTTP (no JavaScript) can answer "who is Raphael, what does he do, how do I reach him" from the HTML alone.
 
-**Repo:** `raphaeledwards/raphael-portfolio-final` (React 18 + Vite 5 + Tailwind, Firebase, Gemini, deployed on Vercel as an SPA)
+**Repo:** `raphaeledwards/raphael-portfolio-final` (React 18 + Vite 6 + Tailwind, Firebase, Gemini, deployed on Vercel as an SPA)
+
+> **📍 Historical document — completed 2026-10-21.** This plan (agent-readiness) is done; it's kept as a record of that work. The AI stack and infrastructure have since evolved substantially (Gemini model/SDK migrations, rate limiting, App Check enforcement, observability/health checks). **For the current live state and ongoing work, see `CLAUDE.md` → "Stack Resilience & Observability Plan".**
 
 ---
 
@@ -40,7 +42,7 @@ Root cause confirmed and fixed. It was never deleted service accounts/APIs (the 
 - Added all 7 vars (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_ADMIN_EMAILS`) to Vercel as **Config** type, not Secret/Sensitive — Vite inlines `VITE_`-prefixed vars into the public bundle regardless, so Vercel itself warns against marking them Sensitive. Redeployed.
 - Also added `raphaeljedwards.com` (bare apex, no `www`) to Firebase Authentication → Authorized domains — it was missing (only `www.raphaeljedwards.com` was listed). Not the root cause, but a real gap, now closed.
 - **Confirmed working end-to-end:** Google sign-in, Admin Console unlock, Seed Database, and the AI Lab content rewrite (incl. the new Race Engineer entry) is live in Firestore.
-- **Still unconfirmed:** whether `GEMINI_API_KEY` (no `VITE_` prefix, server-only) is actually set in Vercel, and whether the dead `VITE_GEMINI_API_KEY` was deleted — these weren't touched during this fix. Verify before assuming AI chat works end-to-end.
+- **Update (2026-12-20):** `GEMINI_API_KEY` is confirmed set in Vercel and the authenticated chat round-trip is verified working live (see CLAUDE.md). AI chat works end-to-end. `/api/health?token=…` now gives a live, at-a-glance readout of the Gemini key/models and other dependencies.
 
 Full diagnostic trail: `FIREBASE_AUTH_RECOVERY.md` (repo root, local-only, not committed).
 

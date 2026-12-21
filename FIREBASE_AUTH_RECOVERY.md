@@ -6,6 +6,8 @@
 
 This checklist below was written before the real cause was found and wasn't actually followed to resolution — kept for reference in case auth breaks again for a *different* reason, but don't treat it as the fix that worked.
 
+> **⚡ Fastest first check (added 2026-12-20):** hit `https://<domain>/api/health?token=<HEALTH_CHECK_TOKEN>` before working through anything below. Its `config` block shows whether `firebaseProject`, `gemini`, `appCheckEnforced`, etc. are set on the live deploy, and its `checks` array probes the Gemini models + the `auth-jwks`/`appcheck-jwks` endpoints Firebase Auth/App Check depend on. That often points straight at the broken dependency. (Note: App Check enforcement is now ON in prod — `APP_CHECK_ENFORCE=true` — so a bad/missing App Check token will 401 `/api/chat` and `/api/embed`, separate from Firebase Auth.) See `CLAUDE.md` for the current AI-stack state.
+
 ## 0. Get the exact error first
 
 Try logging in on prod, open browser DevTools console, note the Firebase error code (`auth/unauthorized-domain`, `auth/operation-not-allowed`, `deleted_client`, etc.). That code points directly at which step below is the actual problem — check this before working through the rest blind.
