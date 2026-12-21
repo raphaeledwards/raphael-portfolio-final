@@ -20,13 +20,17 @@ The portfolio's AI chat silently broke for weeks when Google retired the `text-e
 - RAG context size cap (fixed the 413).
 - Env vars added (Vercel Production): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `HEALTH_CHECK_TOKEN`.
 
-### Milestone 1 — Stop the silent chat-model downgrade 🔴 URGENT  ◐ (code shipped, awaiting live verify)
+### Milestone 1 — Stop the silent chat-model downgrade 🔴 URGENT  ☑ DONE (verified live 2026-12-20)
 Chat was being served by an unintended rerouted model (`gemini-3.5-flash-lite`).
 - ☑ Confirmed against Google's live docs (aistudio.google.com/docs/deprecations): `gemini-2.5-flash` retired 2026-12-01, auto-routes to `gemini-3.5-flash-lite`. Chose **`gemini-3.6-flash`** (current GA standard flash, no shutdown date announced) over `gemini-3.8-flash` (heavy agentic/coding, overkill for portfolio Q&A).
 - ☑ Centralized model ids in `api/_models.js` (`CHAT_MODEL`, `EMBED_MODEL`) — single source of truth; `chat.js`/`embed.js`/`health.js` import it. (Root-caused the drift: the id was hardcoded in 3 places.)
-- ☑ Code review done (medium): fixed the one finding — the client `chat_logs` model label was a 3rd hardcoded copy; now `/api/chat` returns the model used and `ChatInterface`→`logChatEntry` records it. Build + prerender verified locally. Shipped as `203ca9b`.
-- ☐ **AWAITING RAPHAEL:** after deploy, hit `/api/health?token=…` and confirm the `generate` check shows `model: gemini-3.6-flash` + `ok: true`, then send a real live chat and confirm a quality reply.
+- ☑ Code review done (medium): fixed the one finding — the client `chat_logs` model label was a 3rd hardcoded copy; now `/api/chat` returns the model used and `ChatInterface`→`logChatEntry` records it.
+- ☑ **Verified live** via `/api/health` (`7289e73`): `generate` → `gemini-3.6-flash`, `ok: true`. Caught & fixed a probe bug en route: the health check's `maxOutputTokens: 8` was consumed by the thinking model's reasoning budget → false "empty generation" 503; raised to 512 (real chat has no cap, was never affected).
 - Note: `gemini-3.6-flash` has no announced shutdown date as of 2026-12-20.
+
+### 🔴 FOUND 2026-12-20 — App Check enforcement is OFF in prod (config, needs Raphael)
+The `/api/health` `config.appCheckEnforced` flag reads **false** in production, but CLAUDE.md's "AI endpoint hardening" note claims `APP_CHECK_ENFORCE=true` was set. `api/_verifyAppCheck.js` only *blocks* unverified requests when `APP_CHECK_ENFORCE === 'true'` (exact string) — so App Check is currently log-only, and a script with a self-minted anonymous Firebase Auth token could call `/api/chat`/`/api/embed` directly (auth + rate limits still apply). 
+- ☐ **AWAITING RAPHAEL:** set `APP_CHECK_ENFORCE=true` (exact lowercase, no whitespace) in Vercel **Production**, redeploy, then confirm `/api/health` shows `appCheckEnforced: true`.
 
 ### Milestone 2 — Migrate off the deprecated Gemini SDK  ☐
 `@google/generative-ai` is EOL (support ended 2025-11-30); successor is `@google/genai`. Works today but unmaintained — the next most-likely silent breakage.
@@ -54,6 +58,7 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
 ### Session Log (append newest at top)
+- **2026-12-20 (c)** — M1 ☑ verified live (`7289e73`): `/api/health` generate → `gemini-3.6-flash` ok. Fixed a probe bug (thinking-model ate `maxOutputTokens:8` → false 503; raised to 512). Health check also surfaced a real security finding: **App Check enforcement is OFF in prod** (`appCheckEnforced:false`) — logged as a new item for Raphael (env var). Proceeding to M2.
 - **2026-12-20 (b)** — M1 code shipped (`203ca9b`): chat model → `gemini-3.6-flash`, model ids centralized in `api/_models.js`, code-review finding fixed (server reports model, client logs it). Awaiting Raphael's live verify post-deploy. Next up: M2 (SDK migration) once M1 is confirmed live.
 - **2026-12-20 (a)** — Plan created. Foundation (Telegram chat+health alerts, `/api/health`, simulate hook, embedding migration, 413 fix) shipped & verified live. Stack audit done → found M1 (chat model rerouted) + M2 (SDK EOL). Next up: M1.
 
