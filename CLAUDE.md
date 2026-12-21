@@ -32,11 +32,13 @@ Chat was being served by an unintended rerouted model (`gemini-3.5-flash-lite`).
 The `/api/health` `config.appCheckEnforced` flag reads **false** in production, but CLAUDE.md's "AI endpoint hardening" note claims `APP_CHECK_ENFORCE=true` was set. `api/_verifyAppCheck.js` only *blocks* unverified requests when `APP_CHECK_ENFORCE === 'true'` (exact string) — so App Check is currently log-only, and a script with a self-minted anonymous Firebase Auth token could call `/api/chat`/`/api/embed` directly (auth + rate limits still apply). 
 - ☐ **AWAITING RAPHAEL:** set `APP_CHECK_ENFORCE=true` (exact lowercase, no whitespace) in Vercel **Production**, redeploy, then confirm `/api/health` shows `appCheckEnforced: true`.
 
-### Milestone 2 — Migrate off the deprecated Gemini SDK  ☐
-`@google/generative-ai` is EOL (support ended 2025-11-30); successor is `@google/genai`. Works today but unmaintained — the next most-likely silent breakage.
-- ☐ Review API deltas (`getGenerativeModel`/`embedContent`/`generateContent` → `@google/genai` equivalents).
-- ☐ `npm i @google/genai`, update `api/chat.js`, `api/embed.js`, `api/health.js`; remove `@google/generative-ai`.
-- ☐ Verify: build + `/api/health` + live chat + live embed (re-index spot check).
+### Milestone 2 — Migrate off the deprecated Gemini SDK  ☑ DONE (health-verified live 2026-12-20; one user check pending)
+`@google/generative-ai` was EOL (support ended 2025-11-30); migrated to `@google/genai@^3.12`.
+- ☑ API deltas verified against Google's live docs: `new GoogleGenAI({ apiKey })`; `ai.models.generateContent({ model, contents, config:{ systemInstruction, maxOutputTokens } })` (flat config, NOT nested `generationConfig`); `response.text` is a property getter (not a method); `ai.models.embedContent({ model, contents })` → `response.embeddings[0].values`.
+- ☑ Converted `api/chat.js`, `api/embed.js`, `api/health.js`; removed old pkg. Response shapes unchanged (`{text,model}` / `{embedding}`) so clients untouched. Model ids unchanged; both SDKs hit the same REST endpoint so stored embeddings stay compatible (no re-index).
+- ☑ Code review (medium): no code bugs; one verification item — embedding vector continuity across SDKs (can't be proven by build).
+- ☑ Verified live via `/api/health` (`41d64ef`): both `embed` and `generate` ok through the new SDK. Build + prerender pass; 0 vulns.
+- ☐ **AWAITING RAPHAEL (closes the review's verification item):** do one real signed-in chat and confirm retrieval still works (relevant answer + confidence bar), proving the new SDK's embeddings still align with the Firestore vectors. Expected fine (same model/endpoint), but confirm.
 
 ### Milestone 3 — Broaden `/api/health` coverage  ☐
 Today it checks: Gemini generate (critical), Gemini embed (critical), Upstash Redis (non-critical). Add the realistically server-checkable deps:
@@ -58,6 +60,7 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
 ### Session Log (append newest at top)
+- **2026-12-20 (d)** — M2 ☑ SDK migrated to `@google/genai@^3.12` across chat/embed/health; verified live via `/api/health` (`41d64ef`) — both Gemini calls ok through the new SDK. Code review clean (1 verification item: embedding continuity → needs one real chat to close). Still open for Raphael: set `APP_CHECK_ENFORCE=true` (enforcement off in prod), and the M2 live-chat retrieval check. Next: M3 (broaden health coverage) or M4/M5.
 - **2026-12-20 (c)** — M1 ☑ verified live (`7289e73`): `/api/health` generate → `gemini-3.6-flash` ok. Fixed a probe bug (thinking-model ate `maxOutputTokens:8` → false 503; raised to 512). Health check also surfaced a real security finding: **App Check enforcement is OFF in prod** (`appCheckEnforced:false`) — logged as a new item for Raphael (env var). Proceeding to M2.
 - **2026-12-20 (b)** — M1 code shipped (`203ca9b`): chat model → `gemini-3.6-flash`, model ids centralized in `api/_models.js`, code-review finding fixed (server reports model, client logs it). Awaiting Raphael's live verify post-deploy. Next up: M2 (SDK migration) once M1 is confirmed live.
 - **2026-12-20 (a)** — Plan created. Foundation (Telegram chat+health alerts, `/api/health`, simulate hook, embedding migration, 413 fix) shipped & verified live. Stack audit done → found M1 (chat model rerouted) + M2 (SDK EOL). Next up: M1.
