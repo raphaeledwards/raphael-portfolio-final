@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { sendHealthAlert } from './_notify.js';
+import { CHAT_MODEL, EMBED_MODEL } from './_models.js';
 
 // Synthetic health check for the AI pipeline.
 //
@@ -33,9 +34,6 @@ const RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
 // uptime-monitor request timeout (~30s) even on a cold start.
 const GEMINI_TIMEOUT_MS = 7000;
 const REDIS_TIMEOUT_MS = 3000;
-
-const EMBED_MODEL = 'gemini-embedding-001';
-const GENERATE_MODEL = 'gemini-2.5-flash';
 
 const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
@@ -132,9 +130,9 @@ export default async function handler(req, res) {
             if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
         }));
 
-        checkPromises.push(runCheck({ name: 'generate', model: GENERATE_MODEL, critical: true }, async () => {
+        checkPromises.push(runCheck({ name: 'generate', model: CHAT_MODEL, critical: true }, async () => {
             const model = genAI.getGenerativeModel({
-                model: GENERATE_MODEL,
+                model: CHAT_MODEL,
                 generationConfig: { maxOutputTokens: 8 },
             });
             const result = await model.generateContent('Reply with the single word OK.');

@@ -2,6 +2,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { requireFirebaseAuth } from './_verifyAuth.js';
 import { checkAppCheck } from './_verifyAppCheck.js';
+import { EMBED_MODEL } from './_models.js';
 
 const MAX_TEXT_LENGTH = 8000;
 const RATE_LIMIT = { limit: 120, windowMs: 5 * 60 * 1000 };
@@ -43,13 +44,13 @@ export default async function handler(req, res) {
 
     try {
         const genAI = new GoogleGenerativeAI(apiKey);
-        // text-embedding-004 was retired on the Gemini API on 2026-01-14 (now
-        // 404s). gemini-embedding-001 is the GA replacement: 3072-dim by
+        // EMBED_MODEL (api/_models.js) is gemini-embedding-001: 3072-dim by
         // default and unit-normalized at full width. NOTE: its vectors live in
-        // a different space than the old model's, so every stored embedding in
-        // Firestore must be regenerated with this same model (run the admin
-        // re-index) or cosine similarity against legacy 768-dim vectors scores 0.
-        const model = genAI.getGenerativeModel({ model: 'gemini-embedding-001' });
+        // a different space than the retired text-embedding-004's, so every
+        // stored embedding in Firestore must be regenerated with this same model
+        // (run the admin re-index) or cosine similarity against legacy 768-dim
+        // vectors scores 0.
+        const model = genAI.getGenerativeModel({ model: EMBED_MODEL });
         const result = await model.embedContent(text);
         return res.status(200).json({ embedding: result.embedding.values });
     } catch (error) {

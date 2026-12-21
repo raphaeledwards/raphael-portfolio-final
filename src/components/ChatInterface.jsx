@@ -71,6 +71,7 @@ const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose,
         const { content: contextualData, confidence } = await getContextualData(userInput, projects, expertise, blogs, sourceCodes, isDevMode, externalSystemPrompt, ABOUT_ME);
 
         let aiResponse = "I'm having trouble connecting right now.";
+        let usedModel = null;
 
         try {
             // NOTE: We need latest messages for history, but useCallback freezes closure.
@@ -94,6 +95,7 @@ const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose,
             if (!response.ok) throw new Error(data.error || 'Request failed');
 
             aiResponse = data.text || aiResponse;
+            usedModel = data.model || null;
             setMessages(prev => [...prev, { role: 'assistant', text: aiResponse, confidence }]);
 
         } catch (error) {
@@ -103,7 +105,7 @@ const ChatInterface = ({ user, projects, expertise, blogs, sourceCodes, onClose,
         } finally {
             setIsTyping(false);
             // LOG THE CHAT ENTRY
-            await logChatEntry(user, userInput, aiResponse);
+            await logChatEntry(user, userInput, aiResponse, usedModel);
         }
     }, [inputValue, isDevMode, projects, expertise, blogs, sourceCodes, user]);
     // ^ Added dependencies. Note: 'messages' is excluded to prevent rapid regeneration loop during typing if we relied on it, 

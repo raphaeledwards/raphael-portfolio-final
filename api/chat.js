@@ -4,6 +4,7 @@ import { requireFirebaseAuth } from './_verifyAuth.js';
 import { checkAppCheck } from './_verifyAppCheck.js';
 import { buildSystemInstruction } from './_systemPrompt.js';
 import { sendChatAlert } from './_notify.js';
+import { CHAT_MODEL } from './_models.js';
 
 const MAX_QUESTION_LENGTH = 2000;
 const MAX_CONTEXT_LENGTH = 20000;
@@ -62,7 +63,7 @@ export default async function handler(req, res) {
     try {
         const genAI = new GoogleGenerativeAI(apiKey);
         const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
+            model: CHAT_MODEL,
             systemInstruction: buildSystemInstruction({ isDevMode: Boolean(isDevMode), confidence: Number(confidence) || 1 })
         });
         const result = await model.generateContent(userTurn);
@@ -72,7 +73,9 @@ export default async function handler(req, res) {
         // sendChatAlert swallows its own errors and is time-capped internally.
         await sendChatAlert({ identity, question, answer: text, isDevMode, confidence });
 
-        return res.status(200).json({ text });
+        // Report the model actually used so the client can log it accurately
+        // rather than hardcoding a (drift-prone) copy of the id.
+        return res.status(200).json({ text, model: CHAT_MODEL });
     } catch (error) {
         console.error('Gemini chat error:', error);
         return res.status(502).json({ error: error.message || 'Gemini request failed.' });

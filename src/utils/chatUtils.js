@@ -211,7 +211,7 @@ export const getContextualData = async (query, projects = [], expertise = [], bl
 };
 
 // --- UTILITY: LOGGING ---
-export const logChatEntry = async (user, userInput, aiResponse) => {
+export const logChatEntry = async (user, userInput, aiResponse, model = null) => {
     if (!db) {
         console.warn("Firestore not initialized. Cannot log chat entry.");
         return;
@@ -228,7 +228,9 @@ export const logChatEntry = async (user, userInput, aiResponse) => {
             userQuery: userInput,
             aiResponse: aiResponse,
             timestamp: new Date(),
-            model: 'gemini-2.5-flash',
+            // Model the server reported it actually used (api/chat.js returns it);
+            // falls back to 'unknown' when the request errored before responding.
+            model: model || 'unknown',
             context: 'RAG-Lite'
         });
         console.log("📝 Chat entry logged to Firestore.");
