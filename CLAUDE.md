@@ -53,13 +53,17 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Decide mechanism: a Claude Code `/schedule` routine (monthly) that reads Google's deprecation page and diffs against the model ids in use, vs. a self-hosted cron.
 - ☐ Alert to Telegram with the upcoming shutdown date + which file uses the model.
 
-### Milestone 5 — Dependency hygiene (low priority)  ☐
-`npm audit` = 0 vulns, so none of this is urgent.
-- ☐ Safe minor/patch bumps (`jose`, `postcss`, `sharp`, `autoprefixer`, `tailwindcss@3.4.x`, `eslint@9.x`, `eslint-plugin-react-hooks`).
-- ☐ Evaluate (don't auto-do) majors: `react@19`, `vite@8`, `tailwindcss@4`, `lucide-react@1.x`, `eslint@10`, `react-helmet-async@3`, `@vercel/functions@4`. Defer unless a concrete need.
+### Milestone 5 — Dependency hygiene (low priority)  ◐ (safe bumps done; majors deferred by choice)
+`npm audit` = 0 vulns.
+- ☑ Safe in-range bumps via `npm update` (lockfile only, package.json ranges unchanged): `jose` 6.2.18→6.3.1, `sharp` 0.35.5→0.35.6, `autoprefixer`, `postcss`, `eslint` 9.39.x, `eslint-plugin-react-hooks`, `@babel/eslint-parser` 7.29.x, `@vercel/functions` 3.13.x, firebase patch. Build+prerender pass; 0 vulns; verified live (`0b891a9`, all health checks ok). Shipped 2026-12-20.
+- ☐ Majors deliberately deferred (no concrete need; would be separate, tested upgrades): `react/react-dom@19`, `vite@8`, `tailwindcss@4`, `lucide-react@1.x`, `eslint@10`, `react-helmet-async@3`, `@vercel/functions@4`, `@babel/eslint-parser@8`, `@types/react@19`.
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
+### Milestone 6 (NEW, candidate) — automated smoke tests for `api/*`  ☐
+The serverless functions have zero automated coverage (only runtime checks). Consider a lightweight test (even just importing each handler + asserting the exported shapes, or a scripted live `/api/health` assertion in CI) so a broken function is caught before deploy, not after.
+
 ### Session Log (append newest at top)
+- **2026-12-20 (f)** — M5 safe in-range dep bumps shipped (`0b891a9`, lockfile-only) — verified live, 0 vulns. Majors deferred. M4 (deprecation watch) skipped by Raphael's choice for now. Added M6 candidate (api/* smoke tests). State: M1/M2/M3 ☑ verified live, App Check ☑, M5 safe-bumps ☑. Open: M4 (parked), M5 majors, M6.
 - **2026-12-20 (e)** — M3 ☑ `/api/health` broadened: added non-critical `auth-jwks`, `appcheck-jwks`, `telegram` probes + a `notChecked` field for the Firestore gap. Verified live (`4f41cdc`): all 6 checks ok, `appCheckEnforced:true`. Code-review finding (JWKS shape) confirmed resolved. App Check + M2 chat items also closed. Remaining: M4 (deprecation watch), M5 (dep hygiene), + new candidate: zero automated test coverage on `api/*`.
 - **2026-12-20 (d)** — M2 ☑ SDK migrated to `@google/genai@^3.12` across chat/embed/health; verified live via `/api/health` (`41d64ef`) — both Gemini calls ok through the new SDK. Code review clean (1 verification item: embedding continuity → needs one real chat to close). Still open for Raphael: set `APP_CHECK_ENFORCE=true` (enforcement off in prod), and the M2 live-chat retrieval check. Next: M3 (broaden health coverage) or M4/M5.
 - **2026-12-20 (c)** — M1 ☑ verified live (`7289e73`): `/api/health` generate → `gemini-3.6-flash` ok. Fixed a probe bug (thinking-model ate `maxOutputTokens:8` → false 503; raised to 512). Health check also surfaced a real security finding: **App Check enforcement is OFF in prod** (`appCheckEnforced:false`) — logged as a new item for Raphael (env var). Proceeding to M2.
