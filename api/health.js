@@ -131,9 +131,15 @@ export default async function handler(req, res) {
         }));
 
         checkPromises.push(runCheck({ name: 'generate', model: CHAT_MODEL, critical: true }, async () => {
+            // CHAT_MODEL is a "thinking" model (Gemini 3.x): internal reasoning
+            // tokens count against maxOutputTokens, so too small a cap yields
+            // empty visible text ("empty generation") even though the model is
+            // healthy. Give enough headroom for the reasoning budget + a short
+            // reply. The real chat (api/chat.js) sets no cap, so this only
+            // affects the probe. Still tiny/cheap for a 5-min check.
             const model = genAI.getGenerativeModel({
                 model: CHAT_MODEL,
-                generationConfig: { maxOutputTokens: 8 },
+                generationConfig: { maxOutputTokens: 512 },
             });
             const result = await model.generateContent('Reply with the single word OK.');
             if (!result?.response?.text()) throw new Error('empty generation');
