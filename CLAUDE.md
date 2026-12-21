@@ -20,12 +20,13 @@ The portfolio's AI chat silently broke for weeks when Google retired the `text-e
 - RAG context size cap (fixed the 413).
 - Env vars added (Vercel Production): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `HEALTH_CHECK_TOKEN`.
 
-### Milestone 1 — Stop the silent chat-model downgrade 🔴 URGENT  ☐
-Chat is being served by an unintended rerouted model *right now*.
-- ☐ Confirm the current GA flash model id against Google's live [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations) + AI Studio (web-audit suggested `gemini-3.6-flash` as the direct successor; `gemini-3.8-flash` = latest — **verify, do not trust the aggregator sites blindly**).
-- ☐ Update the model id in `api/chat.js`, `src/utils/chatUtils.js` (the `model:` in `updateEmbeddings`/indexer context — confirm exact line), and `api/health.js` (`GENERATE_MODEL`).
-- ☐ Deploy; confirm via `/api/health?token=…` that the `generate` check passes with the new id, then confirm a real live chat reply.
-- ☐ Note the new model's shutdown date (if any) here for future reference.
+### Milestone 1 — Stop the silent chat-model downgrade 🔴 URGENT  ◐ (code shipped, awaiting live verify)
+Chat was being served by an unintended rerouted model (`gemini-3.5-flash-lite`).
+- ☑ Confirmed against Google's live docs (aistudio.google.com/docs/deprecations): `gemini-2.5-flash` retired 2026-12-01, auto-routes to `gemini-3.5-flash-lite`. Chose **`gemini-3.6-flash`** (current GA standard flash, no shutdown date announced) over `gemini-3.8-flash` (heavy agentic/coding, overkill for portfolio Q&A).
+- ☑ Centralized model ids in `api/_models.js` (`CHAT_MODEL`, `EMBED_MODEL`) — single source of truth; `chat.js`/`embed.js`/`health.js` import it. (Root-caused the drift: the id was hardcoded in 3 places.)
+- ☑ Code review done (medium): fixed the one finding — the client `chat_logs` model label was a 3rd hardcoded copy; now `/api/chat` returns the model used and `ChatInterface`→`logChatEntry` records it. Build + prerender verified locally. Shipped as `203ca9b`.
+- ☐ **AWAITING RAPHAEL:** after deploy, hit `/api/health?token=…` and confirm the `generate` check shows `model: gemini-3.6-flash` + `ok: true`, then send a real live chat and confirm a quality reply.
+- Note: `gemini-3.6-flash` has no announced shutdown date as of 2026-12-20.
 
 ### Milestone 2 — Migrate off the deprecated Gemini SDK  ☐
 `@google/generative-ai` is EOL (support ended 2025-11-30); successor is `@google/genai`. Works today but unmaintained — the next most-likely silent breakage.
@@ -53,7 +54,8 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
 ### Session Log (append newest at top)
-- **2026-12-20** — Plan created. Foundation (Telegram chat+health alerts, `/api/health`, simulate hook, embedding migration, 413 fix) shipped & verified live. Stack audit done → found M1 (chat model rerouted) + M2 (SDK EOL). Next up: M1.
+- **2026-12-20 (b)** — M1 code shipped (`203ca9b`): chat model → `gemini-3.6-flash`, model ids centralized in `api/_models.js`, code-review finding fixed (server reports model, client logs it). Awaiting Raphael's live verify post-deploy. Next up: M2 (SDK migration) once M1 is confirmed live.
+- **2026-12-20 (a)** — Plan created. Foundation (Telegram chat+health alerts, `/api/health`, simulate hook, embedding migration, 413 fix) shipped & verified live. Stack audit done → found M1 (chat model rerouted) + M2 (SDK EOL). Next up: M1.
 
 ---
 
