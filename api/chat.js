@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { requireFirebaseAuth } from './_verifyAuth.js';
 import { checkAppCheck } from './_verifyAppCheck.js';
@@ -61,13 +61,17 @@ export default async function handler(req, res) {
         : `The user asked a question, but no context was retrieved for it.\n\n=== USER QUESTION ===\n${question}\n\nState clearly that you don't have access to that information in your current context. Do not make up an answer.`;
 
     try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({
+        const ai = new GoogleGenAI({ apiKey });
+        const response = await ai.models.generateContent({
             model: CHAT_MODEL,
-            systemInstruction: buildSystemInstruction({ isDevMode: Boolean(isDevMode), confidence: Number(confidence) || 1 })
+            contents: userTurn,
+            config: {
+                systemInstruction: buildSystemInstruction({ isDevMode: Boolean(isDevMode), confidence: Number(confidence) || 1 })
+            }
         });
-        const result = await model.generateContent(userTurn);
-        const text = result.response.text();
+        // @google/genai exposes text as a property getter (not a method);
+        // it can be undefined if the model returned no text part.
+        const text = response.text ?? '';
 
         // Best-effort "who's using the chat" alert. Never fails the request:
         // sendChatAlert swallows its own errors and is time-capped internally.

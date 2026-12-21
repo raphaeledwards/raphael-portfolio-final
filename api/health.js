@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { sendHealthAlert } from './_notify.js';
 import { CHAT_MODEL, EMBED_MODEL } from './_models.js';
@@ -121,12 +121,11 @@ export default async function handler(req, res) {
         // failure it is.
         checkPromises.push(Promise.resolve({ name: 'config:gemini-key', critical: true, ok: false, ms: 0, error: 'GEMINI_API_KEY not set' }));
     } else {
-        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
         checkPromises.push(runCheck({ name: 'embed', model: EMBED_MODEL, critical: true }, async () => {
-            const model = genAI.getGenerativeModel({ model: EMBED_MODEL });
-            const result = await model.embedContent('health check');
-            const vec = result?.embedding?.values;
+            const response = await ai.models.embedContent({ model: EMBED_MODEL, contents: 'health check' });
+            const vec = response.embeddings?.[0]?.values;
             if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
         }));
 
@@ -137,12 +136,12 @@ export default async function handler(req, res) {
             // healthy. Give enough headroom for the reasoning budget + a short
             // reply. The real chat (api/chat.js) sets no cap, so this only
             // affects the probe. Still tiny/cheap for a 5-min check.
-            const model = genAI.getGenerativeModel({
+            const response = await ai.models.generateContent({
                 model: CHAT_MODEL,
-                generationConfig: { maxOutputTokens: 512 },
+                contents: 'Reply with the single word OK.',
+                config: { maxOutputTokens: 512 },
             });
-            const result = await model.generateContent('Reply with the single word OK.');
-            if (!result?.response?.text()) throw new Error('empty generation');
+            if (!response.text) throw new Error('empty generation');
         }));
     }
 

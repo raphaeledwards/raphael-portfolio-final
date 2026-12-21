@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { isRateLimited, getClientIp } from './_rateLimit.js';
 import { requireFirebaseAuth } from './_verifyAuth.js';
 import { checkAppCheck } from './_verifyAppCheck.js';
@@ -43,16 +43,17 @@ export default async function handler(req, res) {
     }
 
     try {
-        const genAI = new GoogleGenerativeAI(apiKey);
+        const ai = new GoogleGenAI({ apiKey });
         // EMBED_MODEL (api/_models.js) is gemini-embedding-001: 3072-dim by
         // default and unit-normalized at full width. NOTE: its vectors live in
         // a different space than the retired text-embedding-004's, so every
         // stored embedding in Firestore must be regenerated with this same model
         // (run the admin re-index) or cosine similarity against legacy 768-dim
         // vectors scores 0.
-        const model = genAI.getGenerativeModel({ model: EMBED_MODEL });
-        const result = await model.embedContent(text);
-        return res.status(200).json({ embedding: result.embedding.values });
+        const response = await ai.models.embedContent({ model: EMBED_MODEL, contents: text });
+        const values = response.embeddings?.[0]?.values;
+        if (!values) throw new Error('No embedding returned');
+        return res.status(200).json({ embedding: values });
     } catch (error) {
         console.error('Gemini embed error:', error);
         return res.status(502).json({ error: error.message || 'Gemini request failed.' });
