@@ -1,6 +1,59 @@
 # Project notes for Claude Code
 
-**Sections:** [🔴 Active / pending](#-active--pending) · [📘 Style guides](#-style-guides) · [🗄 Closed](#-closed)
+**Sections:** [🎯 Stack Resilience Plan](#-stack-resilience--observability-plan--active) · [🔴 Active / pending](#-active--pending) · [📘 Style guides](#-style-guides) · [🗄 Closed](#-closed)
+
+---
+
+## 🎯 Stack Resilience & Observability Plan — ACTIVE
+
+**Started 2026-12-20. This is the live cross-session workplan — update the checkboxes and the Session Log as work lands.** Status key: ☐ not started · ◐ in progress · ☑ done.
+
+### Why this exists (context)
+The portfolio's AI chat silently broke for weeks when Google retired the `text-embedding-004` model (404) with zero alerting — discovered only by manual testing. A follow-up stack audit (2026-12-20) found the **same failure class already recurring**: the chat model `gemini-2.5-flash` passed its Gemini-API shutdown (2026-12-01) and is being **auto-rerouted to the lighter `gemini-3.5-flash-lite`** — chat still "works" but is silently downgraded. Lesson: *upstream deprecations are invisible to Dependabot (npm CVEs only) and to the success-only Telegram chat alert.* This plan hardens against that class and broadens what we can detect. See [[observability-and-embeddings]] in memory.
+
+### What already shipped this session (foundation — ☑ done)
+- Telegram alert on every chat (`api/_notify.js` `sendChatAlert`, wired in `api/chat.js`).
+- Synthetic `api/health.js` (real embed + generate calls) + free UptimeRobot monitor (5-min, email on non-2xx).
+- `api/health.js` pushes failure DETAILS to Telegram (`sendHealthAlert`, Redis-throttled 1/hr + RECOVERED notice) — because the free monitor can't show the response body.
+- `?simulate=down` token-guarded test hook.
+- Embedding migration `text-embedding-004` → `gemini-embedding-001` + full Firestore re-index.
+- RAG context size cap (fixed the 413).
+- Env vars added (Vercel Production): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `HEALTH_CHECK_TOKEN`.
+
+### Milestone 1 — Stop the silent chat-model downgrade 🔴 URGENT  ☐
+Chat is being served by an unintended rerouted model *right now*.
+- ☐ Confirm the current GA flash model id against Google's live [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations) + AI Studio (web-audit suggested `gemini-3.6-flash` as the direct successor; `gemini-3.8-flash` = latest — **verify, do not trust the aggregator sites blindly**).
+- ☐ Update the model id in `api/chat.js`, `src/utils/chatUtils.js` (the `model:` in `updateEmbeddings`/indexer context — confirm exact line), and `api/health.js` (`GENERATE_MODEL`).
+- ☐ Deploy; confirm via `/api/health?token=…` that the `generate` check passes with the new id, then confirm a real live chat reply.
+- ☐ Note the new model's shutdown date (if any) here for future reference.
+
+### Milestone 2 — Migrate off the deprecated Gemini SDK  ☐
+`@google/generative-ai` is EOL (support ended 2025-11-30); successor is `@google/genai`. Works today but unmaintained — the next most-likely silent breakage.
+- ☐ Review API deltas (`getGenerativeModel`/`embedContent`/`generateContent` → `@google/genai` equivalents).
+- ☐ `npm i @google/genai`, update `api/chat.js`, `api/embed.js`, `api/health.js`; remove `@google/generative-ai`.
+- ☐ Verify: build + `/api/health` + live chat + live embed (re-index spot check).
+
+### Milestone 3 — Broaden `/api/health` coverage  ☐
+Today it checks: Gemini generate (critical), Gemini embed (critical), Upstash Redis (non-critical). Add the realistically server-checkable deps:
+- ☐ **Firebase Auth JWKS** reachability — GET `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`, assert keys returned. *Critical* (auth gates chat/embed).
+- ☐ **Telegram Bot API** — `getMe` with the bot token; verifies the alert channel itself is alive. *Non-critical.*
+- ☐ **Firebase App Check** endpoint reachability (`firebaseappcheck.googleapis.com`). *Non-critical* (shallow — full attestation needs a real token).
+- ☐ **Known gap to document, not silently skip:** Firestore is **not** server-checkable today — the app uses the client SDK only; a real server-side read needs the Admin SDK + a service-account secret this project deliberately avoids. Decide: accept the gap, or add a service account (stretch). Until then `/api/health` does NOT prove Firestore is up.
+- ☐ (Optional) Unsplash image HEAD check — cosmetic only; probably skip.
+
+### Milestone 4 — Proactive deprecation watch  ☐
+Catch the *next* retirement with lead time instead of at breakage (this audit is exactly what it would automate).
+- ☐ Decide mechanism: a Claude Code `/schedule` routine (monthly) that reads Google's deprecation page and diffs against the model ids in use, vs. a self-hosted cron.
+- ☐ Alert to Telegram with the upcoming shutdown date + which file uses the model.
+
+### Milestone 5 — Dependency hygiene (low priority)  ☐
+`npm audit` = 0 vulns, so none of this is urgent.
+- ☐ Safe minor/patch bumps (`jose`, `postcss`, `sharp`, `autoprefixer`, `tailwindcss@3.4.x`, `eslint@9.x`, `eslint-plugin-react-hooks`).
+- ☐ Evaluate (don't auto-do) majors: `react@19`, `vite@8`, `tailwindcss@4`, `lucide-react@1.x`, `eslint@10`, `react-helmet-async@3`, `@vercel/functions@4`. Defer unless a concrete need.
+- ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
+
+### Session Log (append newest at top)
+- **2026-12-20** — Plan created. Foundation (Telegram chat+health alerts, `/api/health`, simulate hook, embedding migration, 413 fix) shipped & verified live. Stack audit done → found M1 (chat model rerouted) + M2 (SDK EOL). Next up: M1.
 
 ---
 
@@ -25,6 +78,22 @@ Note: `@firebase/util@1.15.4` declares `engines.node >=24.12.0`; local was 24.11
 `api/_rateLimit.js` was rewritten so `isRateLimited` is **async** and uses Upstash Redis (fixed-window `INCR` + `PEXPIRE NX` over the REST API) whenever `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (or the `KV_*` aliases Vercel's integration sets) are present. Absent those env vars it falls back to the original per-instance in-memory limiter; on an Upstash error it also falls back rather than failing the request (auth + App Check still gate the endpoint). `chat.js` and `embed.js` now `await isRateLimited(...)`.
 
 **Provisioned via the Vercel Upstash integration (DB `upstash-kv-byzantine-magnet`) and confirmed live:** 21 unauthenticated `POST /api/chat` from one IP returned `401` for the first 20 then `429` on #21 — the exact cutoff proves limits are counted in shared Redis across serverless instances (the old in-memory limiter couldn't count to exactly 20 across instances). Note the rate-limit check runs *before* auth in `chat.js`, which is what makes the `429` path testable without a signed-in session. Chat limit is 20/5min per IP; embed is 120/5min.
+
+### ~~Embedding model migration (text-embedding-004 retired)~~ — RESOLVED 2026-12-20
+
+Google **shut down `text-embedding-004` on the Gemini API on 2026-01-14** (now 404s); `api/embed.js` surfaced that as a 502 and silently broke all RAG retrieval in the chat. Migrated to the GA replacement **`gemini-embedding-001`** (3072-dim, unit-normalized at full width). *The vectors live in a different space/dimension than the old 768-dim ones*, so after deploying the model change you **must regenerate every stored embedding** via the Admin panel (**Generate Embeddings** + **Index Source Code**) — otherwise `cosineSimilarity` scores 0 against the legacy vectors (length-mismatch guard) and retrieval silently returns nothing. Confirmed working live 2026-12-20.
+
+Follow-on 413 bug (same day): with retrieval restored, a tech/dev query pulled multiple `CODE` docs, each of which injected its **entire** raw source file into the context (`chatUtils.js` `getContextualData`) → blew past `api/chat.js` `MAX_CONTEXT_LENGTH` (20000) → `413 "Context too long."` Fixed by capping each CODE doc at 3500 chars and hard-clamping the assembled context at 18000. Other doc types were already bounded; only CODE was unbounded.
+
+### ~~Chat observability — "who's using the AI chat" + prod health~~ — LIVE & VERIFIED 2026-12-20
+
+Two gaps closed this session (neither was covered by Dependabot — npm CVEs only — nor by anything else; the portfolio had **zero** production alerting):
+
+1. **Interaction alerts.** `api/_notify.js` (`sendChatAlert`) fires a **Telegram** message after every successful chat with who (verified identity from the Firebase token — `api/chat.js` now captures the `requireFirebaseAuth` payload it previously discarded, so alerts carry the real Google *email*, not just the UID), the question, the AI answer, dev-mode flag, and RAG confidence. Best-effort: no-ops if `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` are unset, swallows its own errors, 2.5s timeout so it can never hang/fail a visitor's chat. Confirmed working live via the website 2026-12-20.
+
+2. **Synthetic health check.** `api/health.js` makes real 1-shot calls to the **same two models the chat depends on** (`gemini-embedding-001` + `gemini-2.5-flash`) and returns 200 / 503 with a per-check breakdown. Token-guarded (`HEALTH_CHECK_TOKEN`; a missing/wrong token 404s so it isn't a discoverable quota-burner) + light per-IP rate limit. Pointed at by a **free UptimeRobot monitor** (5-min interval) that **emails** on non-2xx — chose email because UptimeRobot paywalls Telegram/webhook alerts (Solo plan ~$144/yr, declined). This catches the *entire* class that broke embeddings for days with no signal: retired/renamed models, revoked/missing key, exhausted quota, Gemini outage, bad env after deploy. Monitor confirmed "up" 2026-12-20. Note it makes ~576 tiny Gemini calls/day — trivial vs. free quota.
+
+*Env vars added this session (all in Vercel Production): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `HEALTH_CHECK_TOKEN`.* An abandoned `sendHealthAlert`/Redis-throttle path (self-alerting health endpoint to Telegram) was explored then reverted once email-only was chosen — if UptimeRobot email ever proves unreliable, that's the free Telegram fallback to resurrect (see git history around this date).
 
 ---
 
