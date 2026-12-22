@@ -32,7 +32,7 @@ const RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
 // Checks run concurrently (see below), so the endpoint's total latency is ~the
 // slowest single check, not their sum. Keep these comfortably under a typical
 // uptime-monitor request timeout (~30s) even on a cold start.
-const GEMINI_TIMEOUT_MS = 7000;
+const GEMINI_TIMEOUT_MS = 10000; // headroom for thinking-model spikes; retry (below) absorbs the rest
 const REDIS_TIMEOUT_MS = 3000;
 const HTTP_TIMEOUT_MS = 3000; // for lightweight dependency-reachability probes
 
@@ -56,16 +56,28 @@ function withTimeout(promise, ms, label) {
 // Run a check, returning a structured result instead of throwing so we can
 // report every dependency's status in one response. `critical` decides whether
 // a failure flips the overall status to unhealthy (503) or just degraded (200).
-async function runCheck({ name, model, critical, timeoutMs = GEMINI_TIMEOUT_MS }, fn) {
+// `retries` re-attempts a failed check (timeout OR error) before giving up, so a
+// single transient blip — e.g. a thinking-model generate spiking past the
+// timeout, which then recovers on the next probe — doesn't produce a false
+// DOWN alert. A check only reports ok:false when every attempt fails. Worst-case
+// latency is (retries+1) × timeoutMs; keep that well under the monitor's request
+// timeout (~30s).
+async function runCheck({ name, model, critical, timeoutMs = GEMINI_TIMEOUT_MS, retries = 0 }, fn) {
     const start = Date.now();
     const base = { name, critical };
     if (model) base.model = model;
-    try {
-        await withTimeout(fn(), timeoutMs, name);
-        return { ...base, ok: true, ms: Date.now() - start };
-    } catch (err) {
-        return { ...base, ok: false, ms: Date.now() - start, error: err.message };
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+            await withTimeout(fn(), timeoutMs, name);
+            const result = { ...base, ok: true, ms: Date.now() - start };
+            if (attempt > 0) result.attempts = attempt + 1; // surface that a retry saved it
+            return result;
+        } catch (err) {
+            lastErr = err;
+        }
     }
+    return { ...base, ok: false, ms: Date.now() - start, error: lastErr.message, attempts: retries + 1 };
 }
 
 export default async function handler(req, res) {
@@ -129,13 +141,13 @@ export default async function handler(req, res) {
     } else {
         const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-        checkPromises.push(runCheck({ name: 'embed', model: EMBED_MODEL, critical: true }, async () => {
+        checkPromises.push(runCheck({ name: 'embed', model: EMBED_MODEL, critical: true, retries: 1 }, async () => {
             const response = await ai.models.embedContent({ model: EMBED_MODEL, contents: 'health check' });
             const vec = response.embeddings?.[0]?.values;
             if (!Array.isArray(vec) || vec.length === 0) throw new Error('empty embedding');
         }));
 
-        checkPromises.push(runCheck({ name: 'generate', model: CHAT_MODEL, critical: true }, async () => {
+        checkPromises.push(runCheck({ name: 'generate', model: CHAT_MODEL, critical: true, retries: 1 }, async () => {
             // CHAT_MODEL is a "thinking" model (Gemini 3.x): internal reasoning
             // tokens count against maxOutputTokens, so too small a cap yields
             // empty visible text ("empty generation") even though the model is
