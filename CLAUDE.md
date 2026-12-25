@@ -9,7 +9,7 @@
 **Started 2026-12-20. This is the live cross-session workplan — update the checkboxes and the Session Log as work lands.** Status key: ☐ not started · ◐ in progress · ☑ done.
 
 ### Why this exists (context)
-The portfolio's AI chat silently broke for weeks when Google retired the `text-embedding-004` model (404) with zero alerting — discovered only by manual testing. A follow-up stack audit (2026-12-20) found the **same failure class already recurring**: the chat model `gemini-2.5-flash` passed its Gemini-API shutdown (2026-12-01) and is being **auto-rerouted to the lighter `gemini-3.5-flash-lite`** — chat still "works" but is silently downgraded. Lesson: *upstream deprecations are invisible to Dependabot (npm CVEs only) and to the success-only Telegram chat alert.* This plan hardens against that class and broadens what we can detect. See [[observability-and-embeddings]] in memory.
+The portfolio's AI chat silently broke for weeks when Google retired the `text-embedding-004` model (404) with zero alerting — discovered only by manual testing. A follow-up stack audit (2026-12-20) found the **same failure class already recurring**: the chat model `gemini-2.5-flash` passed its Gemini-API shutdown (2026-12-01) and is being **auto-rerouted to the lighter `gemini-3.5-flash-lite`** — chat still "works" but is silently downgraded. Lesson: *upstream deprecations are invisible to Dependabot (npm packages only) and to the success-only Telegram chat alert.* This plan hardens against that class and broadens what we can detect.
 
 ### What already shipped this session (foundation — ☑ done)
 - Telegram alert on every chat (`api/_notify.js` `sendChatAlert`, wired in `api/chat.js`).
@@ -48,10 +48,12 @@ Checks now: `embed` + `generate` (critical), `redis` + `auth-jwks` + `appcheck-j
 - ☑ **Firestore gap documented in the payload** via a `notChecked` field (not silently skipped) — client SDK only; a server read needs the Admin SDK + a service-account secret this project avoids. Decision deferred: accept the gap for now. (Stretch: add a service account to probe a tiny Firestore read.)
 - Skipped Unsplash HEAD check (cosmetic).
 
-### Milestone 4 — Proactive deprecation watch  ☐
-Catch the *next* retirement with lead time instead of at breakage (this audit is exactly what it would automate).
-- ☐ Decide mechanism: a Claude Code `/schedule` routine (monthly) that reads Google's deprecation page and diffs against the model ids in use, vs. a self-hosted cron.
-- ☐ Alert to Telegram with the upcoming shutdown date + which file uses the model.
+### Milestone 4 — Proactive deprecation watch  ☑ DONE 2026-12-25
+Catch the *next* retirement with lead time instead of at breakage.
+- ☑ A Claude scheduled task, "Gemini model retirement check", runs on the 1st of each month. It reads the ids in `api/_models.js` on `main` and looks them up on Google's deprecation page. It lives in Raphael's Claude account, not in this repo.
+- ☑ It alerts if a model shuts down within 180 days, is deprecated, is missing from the page, or is **rerouted** to another model. Dates alone aren't enough: `gemini-3.7-flash` shows "N/A" but already routes to `gemini-3.8-flash`.
+- ☑ Alerts are Claude app notifications, not Telegram (the bot token exists only in Vercel).
+- Status 2026-12-25: `gemini-3.6-flash` has no shutdown date; `gemini-embedding-001` can shut down from **2028-05-14** (replacement `gemini-embedding-2`, which needs a full re-index).
 
 ### Milestone 5 — Dependency hygiene (low priority)  ◐ (safe bumps done; majors deferred by choice)
 `npm audit` = 0 vulns.
@@ -59,10 +61,14 @@ Catch the *next* retirement with lead time instead of at breakage (this audit is
 - ☐ Majors deliberately deferred (no concrete need; would be separate, tested upgrades): `react/react-dom@19`, `vite@8`, `tailwindcss@4`, `lucide-react@1.x`, `eslint@10`, `react-helmet-async@3`, `@vercel/functions@4`, `@babel/eslint-parser@8`, `@types/react@19`.
 - ☐ Local Node `24.11.1` → `≥24.12.0` to clear the `@firebase/util` EBADENGINE warning (Vercel runtime already satisfies it).
 
-### Milestone 6 (NEW, candidate) — automated smoke tests for `api/*`  ☐
-The serverless functions have zero automated coverage (only runtime checks). Consider a lightweight test (even just importing each handler + asserting the exported shapes, or a scripted live `/api/health` assertion in CI) so a broken function is caught before deploy, not after.
+### Milestone 6 — Automated tests for `api/*` and Firestore rules  ☑ DONE 2026-12-25
+Run on every PR by `.github/workflows/test.yml`, along with a full build. No real credentials needed.
+- ☑ `npm test` (`tests/api.test.js`): real `chat`/`embed`/`health` handlers with the network faked, covering auth, App Check, input limits, rate limits, and health alerting. When a check calls a new external URL, add it to the fake `fetch`.
+- ☑ `npm run test:firestore` (`tests/firestore.test.js`): `firestore.rules` and `seedDatabase` in the Firestore emulator (needs Java 21+).
+- Not covered: the React UI, `middleware.js`, `api/canary.js`, the Upstash path of the rate limiter, and whether the *deployed* rules match the repo.
 
 ### Session Log (append newest at top)
+- **2026-12-25** — Docs audited against the code; README, both runbooks, `.env.example`, and the privacy policy corrected. Two bugs fixed: (1) chat and embed shared one rate-limit counter, so the real chat limit was ~10 messages/5min; keys are now prefixed `chat:`/`embed:`. (2) Reactions were denied by `firestore.rules` for everyone but the admin and the error was swallowed; rules now allow a +1-only update on `projects`/`blogs`, and the button reverts on failure. M6 ☑ tests added for both. M4 ☑ monthly retirement check scheduled. Seed Database now keeps reaction counts (it still wipes embeddings, so run Generate Embeddings after). **Pending (Raphael): deploy `firestore.rules`** — Vercel doesn't, and reactions won't save until it's done.
 - **2026-12-21** — Fixed flaky health alerting (`6c6268b`): the `generate` probe (thinking model) occasionally spiked past the 7s cap → false DOWN then immediate RECOVERED (chat was never actually down). Added `retries:1` to the critical embed/generate checks (only reports down after failing twice in a row) + raised per-attempt timeout 7s→10s. Non-critical checks unchanged. Verified live.
 - **2026-12-20 (f)** — M5 safe in-range dep bumps shipped (`0b891a9`, lockfile-only) — verified live, 0 vulns. Majors deferred. M4 (deprecation watch) skipped by Raphael's choice for now. Added M6 candidate (api/* smoke tests). State: M1/M2/M3 ☑ verified live, App Check ☑, M5 safe-bumps ☑. Open: M4 (parked), M5 majors, M6.
 - **2026-12-20 (e)** — M3 ☑ `/api/health` broadened: added non-critical `auth-jwks`, `appcheck-jwks`, `telegram` probes + a `notChecked` field for the Firestore gap. Verified live (`4f41cdc`): all 6 checks ok, `appCheckEnforced:true`. Code-review finding (JWKS shape) confirmed resolved. App Check + M2 chat items also closed. Remaining: M4 (deprecation watch), M5 (dep hygiene), + new candidate: zero automated test coverage on `api/*`.
@@ -81,11 +87,11 @@ A security-hardening pass (2026-12-14) touched `api/chat.js`, `api/embed.js`, `s
 
 If chat breaks again in the future, the most likely causes, in order: `GEMINI_API_KEY` unset/invalid in Vercel, the key not being an AI-Studio key, or a caller sending the old `{ prompt }` shape instead of `{ question, context, isDevMode, confidence }`.
 
-### ~~Dependency upgrades~~ — RESOLVED 2026-12-20 (Dependabot queue now empty)
+### ~~Dependency upgrades~~ — RESOLVED 2026-12-20
 
 `npm audit fix` cleared `cross-spawn` / `websocket-driver` / a `semver` ReDoS (all non-breaking). **Vite was bumped 5.x → 6.4.6** (2026-12-20) — resolved a critical dev-server-only RCE (GHSA-p4f5-76q4-ffq7, CVE-2026-140097) plus the `esbuild` alert (6.4.6 pins `esbuild@^0.25.0`). Confirmed safe via full build + prerender pipeline + dev-server smoke test; `@vitejs/plugin-react@4.7.0` already supports Vite 6. *(Correction: an earlier version of this note said this needed `vite@8.x` — it didn't; 6.4.6 was enough.)*
 
-**`firebase` 12.6.0 → 13.5.1 merged 2026-12-20** (Dependabot PR #8, squashed as `61f862d`) — pulled `@grpc/grpc-js` `~1.9.0` → `~1.14.7`, clearing the last two open alerts (a **high**-severity `getAuthContext` cert-verification bug + a **low**-severity error-message leak). `npm audit` now reports **0 vulnerabilities** and the Dependabot queue is empty. None of the v13 breaking changes touched us (Firebase AI Logic — unused, we use a standalone Gemini SDK — `@google/genai` as of 2026-12-20, see Stack Resilience Plan M2; was `@google/generative-ai` at the time of this note; `UpdateData<T>` — TS-only; ES5/native-fetch — fine on Node 24). Verified via clean install, full build + prerender, dev-server smoke test (all firebase/* imports resolve), and the `@grpc/grpc-js` Node lib confirmed still absent from the browser `dist/` bundle (the only "grpc" string there is the `grpcFlowControlWindow` Firestore config prop). On prod post-deploy: home loads 200 and `/api/chat` correctly returns `401 {"error":"Sign in required."}` for an unauthenticated request (App Check guard runs, no 500). The authenticated round-trip (sign-in → App Check token → real Gemini reply) was **confirmed working live by Raphael 2026-12-20** — bump fully verified end-to-end.
+**`firebase` 12.6.0 → 13.5.1 merged 2026-12-20** (Dependabot PR #8, squashed as `61f862d`) — pulled `@grpc/grpc-js` `~1.9.0` → `~1.14.7`, clearing the last two open alerts (a **high**-severity `getAuthContext` cert-verification bug + a **low**-severity error-message leak). `npm audit` now reports **0 vulnerabilities** and the Dependabot alert queue was empty as of 2026-12-20 (routine weekly version-bump PRs still arrive, per `.github/dependabot.yml`). None of the v13 breaking changes touched us (Firebase AI Logic — unused, we use a standalone Gemini SDK — `@google/genai` as of 2026-12-20, see Stack Resilience Plan M2; was `@google/generative-ai` at the time of this note; `UpdateData<T>` — TS-only; ES5/native-fetch — fine on Node 24). Verified via clean install, full build + prerender, dev-server smoke test (all firebase/* imports resolve), and the `@grpc/grpc-js` Node lib confirmed still absent from the browser `dist/` bundle (the only "grpc" string there is the `grpcFlowControlWindow` Firestore config prop). On prod post-deploy: home loads 200 and `/api/chat` correctly returns `401 {"error":"Sign in required."}` for an unauthenticated request (the Firebase Auth guard, which runs before App Check; no 500). The authenticated round-trip (sign-in → App Check token → real Gemini reply) was **confirmed working live by Raphael 2026-12-20** — bump fully verified end-to-end.
 
 Note: `@firebase/util@1.15.4` declares `engines.node >=24.12.0`; local was 24.11.1 (EBADENGINE warning only — build fine, and Vercel's build passed, so its runtime is ≥24.12).
 
@@ -93,7 +99,7 @@ Note: `@firebase/util@1.15.4` declares `engines.node >=24.12.0`; local was 24.11
 
 `api/_rateLimit.js` was rewritten so `isRateLimited` is **async** and uses Upstash Redis (fixed-window `INCR` + `PEXPIRE NX` over the REST API) whenever `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (or the `KV_*` aliases Vercel's integration sets) are present. Absent those env vars it falls back to the original per-instance in-memory limiter; on an Upstash error it also falls back rather than failing the request (auth + App Check still gate the endpoint). `chat.js` and `embed.js` now `await isRateLimited(...)`.
 
-**Provisioned via the Vercel Upstash integration (DB `upstash-kv-byzantine-magnet`) and confirmed live:** 21 unauthenticated `POST /api/chat` from one IP returned `401` for the first 20 then `429` on #21 — the exact cutoff proves limits are counted in shared Redis across serverless instances (the old in-memory limiter couldn't count to exactly 20 across instances). Note the rate-limit check runs *before* auth in `chat.js`, which is what makes the `429` path testable without a signed-in session. Chat limit is 20/5min per IP; embed is 120/5min.
+**Provisioned via the Vercel Upstash integration (DB `upstash-kv-byzantine-magnet`) and confirmed live:** 21 unauthenticated `POST /api/chat` from one IP returned `401` for the first 20 then `429` on #21 — the exact cutoff proves limits are counted in shared Redis across serverless instances (the old in-memory limiter couldn't count to exactly 20 across instances). Note the rate-limit check runs *before* auth in `chat.js`, which is what makes the `429` path testable without a signed-in session. Chat limit is 20/5min per IP; embed is 120/5min. *(Until 2026-12-25 both used the bare IP as the key and so shared one counter; since each chat message also makes an embed call, chat really cut off at ~10 messages. Keys are now prefixed per endpoint.)*
 
 ### ~~Embedding model migration (text-embedding-004 retired)~~ — RESOLVED 2026-12-20
 
@@ -103,7 +109,7 @@ Follow-on 413 bug (same day): with retrieval restored, a tech/dev query pulled m
 
 ### ~~Chat observability — "who's using the AI chat" + prod health~~ — LIVE & VERIFIED 2026-12-20
 
-Two gaps closed this session (neither was covered by Dependabot — npm CVEs only — nor by anything else; the portfolio had **zero** production alerting):
+Two gaps closed this session (neither was covered by Dependabot — npm packages only — nor by anything else; the portfolio had **zero** production alerting):
 
 1. **Interaction alerts.** `api/_notify.js` (`sendChatAlert`) fires a **Telegram** message after every successful chat with who (verified identity from the Firebase token — `api/chat.js` now captures the `requireFirebaseAuth` payload it previously discarded, so alerts carry the real Google *email*, not just the UID), the question, the AI answer, dev-mode flag, and RAG confidence. Best-effort: no-ops if `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` are unset, swallows its own errors, 2.5s timeout so it can never hang/fail a visitor's chat. Confirmed working live via the website 2026-12-20.
 

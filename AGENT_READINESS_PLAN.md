@@ -41,18 +41,18 @@ Root cause confirmed and fixed. It was never deleted service accounts/APIs (the 
 
 - Added all 7 vars (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_ADMIN_EMAILS`) to Vercel as **Config** type, not Secret/Sensitive — Vite inlines `VITE_`-prefixed vars into the public bundle regardless, so Vercel itself warns against marking them Sensitive. Redeployed.
 - Also added `raphaeljedwards.com` (bare apex, no `www`) to Firebase Authentication → Authorized domains — it was missing (only `www.raphaeljedwards.com` was listed). Not the root cause, but a real gap, now closed.
-- **Confirmed working end-to-end:** Google sign-in, Admin Console unlock, Seed Database, and the AI Lab content rewrite (incl. the new Race Engineer entry) is live in Firestore.
+- **Confirmed working end-to-end:** Google sign-in, Admin Console unlock, and Seed Database. *(Correction 2026-12-25: this originally said the AI Lab rewrite was live in Firestore. AI Lab items are never seeded; they ship in the bundle.)*
 - **Update (2026-12-20):** `GEMINI_API_KEY` is confirmed set in Vercel and the authenticated chat round-trip is verified working live (see CLAUDE.md). AI chat works end-to-end. `/api/health?token=…` now gives a live, at-a-glance readout of the Gemini key/models and other dependencies.
 
-Full diagnostic trail: `FIREBASE_AUTH_RECOVERY.md` (repo root, local-only, not committed).
+Full diagnostic trail: `FIREBASE_AUTH_RECOVERY.md` (repo root).
 
 ### 2. Confirm the Gemini API key is restricted
 
 Google Cloud Console → APIs & Services → Credentials → the key used for `GEMINI_API_KEY` → confirm it's restricted to the Generative Language API only. This limits the blast radius if the key ever leaks again.
 
-### 3. Confirm/fix the Firestore admin UID
+### 3. ✅ Done (2026-11-21) — Confirm/fix the Firestore admin UID
 
-`firestore.rules` in this repo still has the literal placeholder `'YOUR_ADMIN_UID_HERE'` for every admin-only write (seed database, clear chat logs, etc.):
+The real UID is now committed in `firestore.rules` (`afeff90`). Original note, kept for the record: `firestore.rules` in this repo had the literal placeholder `'YOUR_ADMIN_UID_HERE'` for every admin-only write (seed database, clear chat logs, etc.):
 
 ```
 match /{document=**} {
@@ -127,7 +127,7 @@ Separately, anything prefixed `VITE_` is compiled into the public JS bundle, so 
    - semantic HTML: one `<h1>`, sequential `<h2>`/`<h3>`, `<main>`, `<article>`, `<nav>` with real `<a href>` links between pages
    - at least 500 characters of meaningful text per page
    - per-page `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:title`, `og:description`, `og:url`, `og:type`, `og:image`
-   - `createRoot` replaces `#root` contents on load, so human visitors see no difference.
+   - `createRoot` replaces `#root` contents on load, so human visitors see no difference. *(Superseded 2026-11-11, `9597f86`: the React app now mounts only on `/`; every other route stays static HTML for everyone, which fixed Search Console duplicate-content flags. This also makes step 5's deep-link handling inactive on initial page load.)*
 3. Routes to generate:
    - `/` — who Raphael is, what he does, who it's for, expertise summary, key achievements, links to every other page
    - `/about` — bio, leadership philosophy, recognition, education, credentials
@@ -176,7 +176,7 @@ Separately, anything prefixed `VITE_` is compiled into the public JS bundle, so 
 
 ---
 
-## Phase 4 — Sitemap + cleanup ⏳ Next
+## Phase 4 — Sitemap + cleanup ✅ Done (PR #7)
 
 1. Generate `dist/sitemap.xml` at build time from the route list: real paths only (no `#`), `lastmod` from the build date or the post date for blog posts. Delete the static `public/sitemap.xml`.
 2. Keep `robots.txt`; update `Sitemap:` and `LLMs:` lines if paths change. Add `Disallow:` for any admin route.

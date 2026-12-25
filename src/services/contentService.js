@@ -1,5 +1,5 @@
 import { db, auth } from '../firebase';
-import { collection, getDocs, doc, setDoc, getDoc, writeBatch, query, orderBy, limit, increment, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, setDoc, getDoc, writeBatch, query, orderBy, limit, increment, updateDoc, runTransaction } from 'firebase/firestore';
 import { PROJECT_ITEMS, EXPERTISE_AREAS, BLOG_POSTS } from '../data/portfolioData';
 import { SOURCE_CODE_MANIFEST } from '../data/sourceCodeManifest';
 import { Users, Lock, Cloud, BrainCircuit } from 'lucide-react';
@@ -126,8 +126,10 @@ export const clearChatLogs = async () => {
 
 /**
  * Seeds the Firestore database with local data.
- * WARNING: Overwrites existing data with matching IDs (if we strictly used IDs),
- * but here we use batch writes for efficiency.
+ * WARNING: Replaces every document with a matching ID, including its embedding
+ * (run updateEmbeddings afterwards). Only reactionCount is carried over, since it
+ * exists nowhere but Firestore. The read and write share a transaction so a
+ * reaction that lands mid-seed isn't lost.
  *
  * ROUTING NOTE: this only ever mirrors PROJECT_ITEMS/EXPERTISE_AREAS/BLOG_POSTS
  * verbatim, so Firestore never has a blog post the static build (scripts/prerender.js)
@@ -142,8 +144,7 @@ export const clearChatLogs = async () => {
 export const seedDatabase = async () => {
     if (!db) throw new Error("Firestore not initialized");
 
-    const batch = writeBatch(db);
-    let operationCount = 0;
+    const writes = [];
 
     // Validation Helper
     const validateItem = (item, type) => {
@@ -154,8 +155,8 @@ export const seedDatabase = async () => {
         return true;
     };
 
-    // Helper to add items to batch
-    const addToBatch = (items, collectionName) => {
+    // Helper to queue items for writing
+    const queueItems = (items, collectionName) => {
         items.forEach((item, idx) => {
             if (!validateItem(item, collectionName)) return;
 
@@ -164,18 +165,24 @@ export const seedDatabase = async () => {
                 ? doc(db, collectionName, String(item.id))
                 : doc(db, collectionName, `auto_${idx}`);
 
-            const dataToStore = serializeFirestoreData(item);
-            batch.set(docRef, dataToStore);
-            operationCount++;
+            writes.push({ docRef, data: serializeFirestoreData(item) });
         });
     };
 
-    addToBatch(PROJECT_ITEMS, COLLECTIONS.PROJECTS);
-    addToBatch(EXPERTISE_AREAS, COLLECTIONS.EXPERTISE);
-    addToBatch(BLOG_POSTS, COLLECTIONS.BLOGS);
+    queueItems(PROJECT_ITEMS, COLLECTIONS.PROJECTS);
+    queueItems(EXPERTISE_AREAS, COLLECTIONS.EXPERTISE);
+    queueItems(BLOG_POSTS, COLLECTIONS.BLOGS);
 
-    await batch.commit();
-    return operationCount;
+    await runTransaction(db, async (transaction) => {
+        // Firestore requires all transaction reads to happen before any write.
+        const snapshots = await Promise.all(writes.map(({ docRef }) => transaction.get(docRef)));
+
+        writes.forEach(({ docRef, data }, i) => {
+            const reactionCount = snapshots[i].data()?.reactionCount;
+            transaction.set(docRef, reactionCount === undefined ? data : { ...data, reactionCount });
+        });
+    });
+    return writes.length;
 };
 
 /**
@@ -292,7 +299,7 @@ export const indexSourceCode = async () => {
  * Increments the reaction count for a specific item.
  * @param {string} collectionName - 'projects' or 'blogs'
  * @param {string} docId - The document ID
- * @returns {Promise<boolean>} - Success status
+ * @throws if the write fails, so the caller can revert its optimistic update
  */
 export const incrementReaction = async (collectionName, docId) => {
     if (!db) throw new Error("Firestore not initialized");
@@ -301,15 +308,9 @@ export const incrementReaction = async (collectionName, docId) => {
     const safeId = String(docId);
     const docRef = doc(db, collectionName, safeId);
 
-    try {
-        await updateDoc(docRef, {
-            reactionCount: increment(1)
-        });
-        return true;
-    } catch (error) {
-        console.error("Error incrementing reaction:", error);
-        return false;
-    }
+    await updateDoc(docRef, {
+        reactionCount: increment(1)
+    });
 };
 
 /**

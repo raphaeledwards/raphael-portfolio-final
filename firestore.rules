@@ -16,6 +16,17 @@ service cloud.firestore {
     match /expertise/{document=**} { allow read: if true; }
     match /blogs/{document=**} { allow read: if true; }
 
+    // REACTIONS: Anyone can bump the counter on an existing project or blog
+    // post, by exactly 1 per write and without touching any other field.
+    // Deliberately open to signed-out visitors, so counts can be inflated by
+    // a script; nothing but the counter is exposed.
+    function isReactionIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactionCount'])
+        && request.resource.data.reactionCount == resource.data.get('reactionCount', 0) + 1;
+    }
+    match /projects/{docId} { allow update: if isReactionIncrement(); }
+    match /blogs/{docId} { allow update: if isReactionIncrement(); }
+
     // RESTRICTED ACCESS: Only real (non-anonymous) signed-in users can read
     // the source code mirror used for RAG. Anonymous auth is scriptable in
     // one call, so this is the actual gate; auth != null alone was not.
@@ -23,8 +34,8 @@ service cloud.firestore {
       allow read: if isRealUser();
     }
 
-    // ADMIN ONLY: Allow writes only for your specific UID
-    // REPLACE 'YOUR_ADMIN_UID_HERE' with the UID you copied from the Admin Panel.
+    // ADMIN ONLY: Allow all other writes only for the admin's UID (shown in
+    // the Admin Panel under "Authenticated User").
     match /{document=**} {
       allow write: if request.auth.uid == 'UO7vlm5B44TRVqmFLqaJcf5pYaW2';
     }

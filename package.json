@@ -8,7 +8,9 @@
     "prebuild": "node scripts/generateManifest.js",
     "build": "vite build",
     "postbuild": "node scripts/generateOgImage.js && node scripts/prerender.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test --test-force-exit tests/api.test.js",
+    "test:firestore": "npx --yes firebase-tools@14.27.0 emulators:exec --project demo-portfolio --only firestore \"node --test tests/firestore.test.js\""
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.28.5",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/react": "^18.2.43",
     "@types/react-dom": "^18.2.17",
     "@vitejs/plugin-react": "^4.2.1",

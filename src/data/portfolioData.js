@@ -282,7 +282,7 @@ The finding: storage and retrieval were never the hard part. The hard part is sy
 
 The assistant is grounded in the real content of this site — every project, post, and area of expertise is indexed and pulled in as context at query time, so it can discuss specific trade-offs and synthesize across topics instead of giving generic answers.
 
-Access sits behind a login, deliberately. That's not a barrier, it's a filter — a visitor curious enough to create an account is a visitor worth having a real conversation with. The underlying content can be updated live through an admin panel, without a redeploy, so the site stays current the same way any real product does.
+Access sits behind a login, deliberately. That's not a barrier, it's a filter — a visitor curious enough to create an account is a visitor worth having a real conversation with. When the site's content changes, the assistant's knowledge is re-indexed from an admin panel, so its answers stay current the same way any real product does.
 
 The point of building it this way: if I'm going to claim fluency with AI systems, the most honest proof is running one in public, not describing one in a slide.`
     }
