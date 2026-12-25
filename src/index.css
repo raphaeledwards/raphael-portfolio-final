@@ -38,3 +38,122 @@ body {
 .animate-spin {
   animation: spin 1s linear infinite;
 }
+
+/* Prerendered pages (scripts/prerender.js): every route except "/" is static
+   HTML that React never mounts over, so it needs its own styles to match the
+   homepage. The `#root >` prefix keeps these off the React app, whose own
+   header/main/footer elements are never direct children of #root. */
+#root > header {
+  @apply md:sticky top-0 z-50 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-4 bg-neutral-950/90 backdrop-blur-md border-b border-white/5;
+}
+
+#root > header .brand {
+  @apply flex items-center gap-3 font-bold text-xl tracking-tight text-white;
+}
+
+#root > header .brand svg {
+  @apply w-8 h-8 p-1.5 rounded-md bg-rose-600;
+}
+
+#root > header .brand b {
+  @apply text-neutral-500;
+}
+
+#root > header ul {
+  @apply flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium tracking-wide uppercase;
+}
+
+#root > header li a {
+  @apply transition-colors hover:text-rose-500;
+}
+
+#root > header a[aria-current] {
+  @apply text-rose-500;
+}
+
+#root > main {
+  @apply max-w-5xl mx-auto px-6 py-16 md:py-24 text-neutral-400 leading-relaxed;
+}
+
+#root > main h1 {
+  @apply mb-6 text-4xl md:text-5xl font-bold tracking-tight leading-tight text-white;
+}
+
+#root > main h2 {
+  @apply mb-4 text-2xl font-bold text-white;
+}
+
+#root > main h3 {
+  @apply mb-2 text-xl font-bold text-white;
+}
+
+#root > main p {
+  @apply mb-4;
+}
+
+#root > main section {
+  @apply mt-12 pt-10 border-t border-neutral-900;
+}
+
+#root > main ul:not(.card-list) {
+  @apply mb-4 pl-5 space-y-2 list-disc marker:text-rose-500;
+}
+
+#root > main strong {
+  @apply text-white;
+}
+
+#root > main a {
+  @apply text-rose-500 break-words hover:underline;
+}
+
+#root > main .label {
+  @apply mb-3 text-xs font-bold uppercase tracking-wide text-rose-500;
+}
+
+#root > main .meta {
+  @apply text-xs font-bold uppercase tracking-wide text-neutral-400;
+}
+
+/* Long-form posts read better in a narrower column than the card grids. */
+#root > main > article:not(.card) {
+  @apply max-w-3xl text-lg;
+}
+
+#root > main .card-grid {
+  @apply grid gap-6 mt-8 md:grid-cols-2;
+}
+
+#root > main .card-list {
+  @apply mt-8 space-y-6;
+}
+
+#root > main .card {
+  @apply relative p-8 rounded-xl bg-neutral-900/50 border border-neutral-800 transition-colors hover:border-rose-500/50;
+}
+
+#root > main .card h2 {
+  @apply mb-2 text-xl;
+}
+
+#root > main .card p:last-child {
+  @apply mb-0;
+}
+
+/* Blog index: the title link covers its whole card, as on the homepage. */
+#root > main .card h2 a {
+  @apply text-white no-underline hover:text-rose-500 after:absolute after:inset-0;
+}
+
+#root > main a:focus-visible,
+#root > header a:focus-visible {
+  @apply rounded outline outline-2 outline-offset-4 outline-rose-500;
+}
+
+#root > footer {
+  @apply px-6 py-12 text-center text-sm text-neutral-400 border-t border-neutral-900;
+}
+
+#root > footer a {
+  @apply ml-2 text-neutral-300 underline hover:text-rose-500;
+}

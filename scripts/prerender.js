@@ -54,6 +54,9 @@ const NAV_ITEMS = [
     { href: '/contact', label: 'Contact' }
 ];
 
+// Same mark as the React nav (lucide "terminal" icon + two-tone name).
+const BRAND = `<a class="brand" href="/" aria-label="Raphael J. Edwards, home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>RAPHAEL<b>JEDWARDS</b></span></a>`;
+
 function renderNav(currentPath) {
     const items = NAV_ITEMS.map(item => {
         const current = item.href === currentPath ? ' aria-current="page"' : '';
@@ -73,7 +76,7 @@ function renderFooter() {
 }
 
 function wrapPage(currentPath, mainHtml) {
-    return `<header>${renderNav(currentPath)}</header>
+    return `<header>${BRAND}${renderNav(currentPath)}</header>
     <main>
 ${mainHtml}
     </main>
@@ -334,10 +337,12 @@ function servicesPage() {
 
     const body = `
         <h1>Services &amp; Expertise</h1>
-        ${EXPERTISE_AREAS.map(area => `<article>
+        <div class="card-grid">
+        ${EXPERTISE_AREAS.map(area => `<article class="card">
             <h2>${esc(area.title)}</h2>
             <p>${esc(area.description)}</p>
-        </article>`).join('\n        ')}`;
+        </article>`).join('\n        ')}
+        </div>`;
 
     const md = `# Services & Expertise
 
@@ -357,22 +362,26 @@ function projectsPage() {
 
         <section aria-labelledby="career-impact">
             <h2 id="career-impact">Career Impact</h2>
-            ${PROJECT_ITEMS.map(p => `<article>
+            <div class="card-grid">
+            ${PROJECT_ITEMS.map(p => `<article class="card">
                 <h3>${esc(p.title)}</h3>
-                <p><em>${esc(p.category)}</em></p>
+                <p class="label">${esc(p.category)}</p>
                 <p>${esc(p.description)}</p>
             </article>`).join('\n            ')}
+            </div>
         </section>
 
         <section aria-labelledby="ai-lab">
             <h2 id="ai-lab">AI Lab — Personal Builds</h2>
             <p>Personal AI systems built independently — proof of hands-on fluency with the stack, not just leadership over it.</p>
-            ${AI_LAB_ITEMS.map(p => `<article>
+            <div class="card-grid">
+            ${AI_LAB_ITEMS.map(p => `<article class="card">
                 <h3>${esc(p.title)}</h3>
-                <p><em>${esc(p.category)}${p.built ? ` · ${esc(p.built)}` : ''}</em></p>
+                <p class="label">${esc(p.category)}${p.built ? ` · ${esc(p.built)}` : ''}</p>
                 <p>${esc(p.description)}</p>
-                <p>Stack: ${p.tags.map(esc).join(', ')}</p>
+                <p class="meta">Stack: ${p.tags.map(esc).join(', ')}</p>
             </article>`).join('\n            ')}
+            </div>
         </section>`;
 
     const md = `# Featured Projects
@@ -400,11 +409,11 @@ function blogIndexPage() {
 
     const body = `
         <h1>Insights &amp; Blog</h1>
-        <ul>
+        <ul class="card-list">
             ${sorted.map(post => `<li>
-                <article>
+                <article class="card">
                     <h2><a href="/blog/${post.slug}">${esc(post.title)}</a></h2>
-                    <p><time>${esc(post.date)}</time> · ${post.tags.map(esc).join(', ')}</p>
+                    <p class="meta"><time>${esc(post.date)}</time> · ${post.tags.map(esc).join(', ')}</p>
                     <p>${esc(post.excerpt)}</p>
                 </article>
             </li>`).join('\n            ')}
@@ -441,7 +450,7 @@ function blogPostPage(post) {
     const body = `
         <article>
             <h1>${esc(post.title)}</h1>
-            <p><time datetime="${isoDate}">${esc(post.date)}</time> · ${post.tags.map(esc).join(', ')}</p>
+            <p class="meta"><time datetime="${isoDate}">${esc(post.date)}</time> · ${post.tags.map(esc).join(', ')}</p>
             ${paragraphs(post.content)}
         </article>
         <p><a href="/blog">&larr; Back to all posts</a></p>`;
