@@ -402,7 +402,7 @@ const App = () => {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                   {AI_LAB_ITEMS.map((item) => (
-                    <div key={item.id} className="group flex flex-col bg-neutral-950 rounded-xl overflow-hidden border border-neutral-800 hover:border-rose-500/30 transition-all cursor-pointer" onClick={() => handleViewItem({ ...item, type: 'project' })}>
+                    <div key={item.id} className="group flex flex-col bg-neutral-950 rounded-xl overflow-hidden border border-neutral-800 hover:border-rose-500/30 transition-all cursor-pointer" onClick={() => handleViewItem(item)}>
                       {/* Terminal-style header bar */}
                       <div className="bg-neutral-900 px-4 py-2.5 flex items-center justify-between border-b border-neutral-800">
                         <div className="flex items-center gap-2">
@@ -659,14 +659,17 @@ const App = () => {
               )}
               <p className="whitespace-pre-wrap leading-relaxed mb-6">{selectedItem.content || selectedItem.description}</p>
 
-              <div className="flex justify-end border-t border-neutral-800 pt-4">
-                <ReactionButton
-                  collectionName={getCollectionName(selectedItem.type)}
-                  docId={selectedItem.id}
-                  initialCount={selectedItem.reactionCount}
-                  onReaction={(newCount) => handleReactionUpdate(getCollectionName(selectedItem.type), selectedItem.id, newCount)}
-                />
-              </div>
+              {/* AI Lab items have no type and no Firestore doc, so there is nothing to count against */}
+              {selectedItem.type && (
+                <div className="flex justify-end border-t border-neutral-800 pt-4">
+                  <ReactionButton
+                    collectionName={getCollectionName(selectedItem.type)}
+                    docId={selectedItem.id}
+                    initialCount={selectedItem.reactionCount}
+                    onReaction={(newCount) => handleReactionUpdate(getCollectionName(selectedItem.type), selectedItem.id, newCount)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </Modal>

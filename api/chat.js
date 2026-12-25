@@ -21,7 +21,9 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'AI configuration missing on the server.' });
     }
 
-    if (await isRateLimited(getClientIp(req), RATE_LIMIT)) {
+    // Prefixed so chat and embed count separately: every chat message also
+    // makes an embed call, so a shared key would halve the real chat limit.
+    if (await isRateLimited(`chat:${getClientIp(req)}`, RATE_LIMIT)) {
         return res.status(429).json({ error: 'Too many requests. Please slow down.' });
     }
 

@@ -41,11 +41,11 @@ const ReactionButton = ({ collectionName, docId, initialCount = 0, onReaction })
             await incrementReaction(collectionName, docId);
         } catch (error) {
             console.error("Failed to sync reaction:", error);
-            // Revert on failure (optional, but good practice)
-            setCount(prev => prev - 1);
+            // Revert on failure, including any synced parent views
+            setCount(count);
             setHasReacted(false);
             sessionStorage.removeItem(`reacted_${collectionName}_${docId}`);
-            // Revert parent if necessary (complex, maybe skip for now as edge case)
+            if (onReaction) onReaction(count);
         }
     };
 

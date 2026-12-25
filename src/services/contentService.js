@@ -292,7 +292,7 @@ export const indexSourceCode = async () => {
  * Increments the reaction count for a specific item.
  * @param {string} collectionName - 'projects' or 'blogs'
  * @param {string} docId - The document ID
- * @returns {Promise<boolean>} - Success status
+ * @throws if the write fails, so the caller can revert its optimistic update
  */
 export const incrementReaction = async (collectionName, docId) => {
     if (!db) throw new Error("Firestore not initialized");
@@ -301,15 +301,9 @@ export const incrementReaction = async (collectionName, docId) => {
     const safeId = String(docId);
     const docRef = doc(db, collectionName, safeId);
 
-    try {
-        await updateDoc(docRef, {
-            reactionCount: increment(1)
-        });
-        return true;
-    } catch (error) {
-        console.error("Error incrementing reaction:", error);
-        return false;
-    }
+    await updateDoc(docRef, {
+        reactionCount: increment(1)
+    });
 };
 
 /**
