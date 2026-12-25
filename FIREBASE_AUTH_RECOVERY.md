@@ -37,22 +37,17 @@ Try logging in on prod, open browser DevTools console, note the Firebase error c
 
 - [ ] Confirm the key is still valid at aistudio.google.com/app/apikey (or wherever it was provisioned).
 
-## 5. Known separate issue — don't let this one blindside you
+## 5. If login works but writes fail
 
-Even once login works, Firestore **writes** (seeding, embeddings) will still fail if the deployed Firestore security rules weren't updated. The committed `firestore.rules` file has a literal placeholder:
+Firestore **writes** (seeding, embeddings) only succeed for the admin UID hardcoded in `firestore.rules`. The committed file has had the real UID since 2026-11-21, but Vercel doesn't deploy rules, and a recreated Firebase project or user gets a new UID.
 
-```
-allow write: if request.auth.uid == 'YOUR_ADMIN_UID_HERE';
-```
-
-- [ ] Once logged in, copy your UID from the Admin Console's "Authenticated User" panel.
-- [ ] Replace `YOUR_ADMIN_UID_HERE` in `firestore.rules` with that UID.
+- [ ] Compare the UID in the Admin Console's "Authenticated User" panel with the one in `firestore.rules`; update the file if they differ (it appears several times).
 - [ ] Deploy the updated rules (`firebase deploy --only firestore:rules`, or paste into Firebase Console → Firestore → Rules).
 
 ## 6. After auth + rules are fixed — re-seed content
 
-The live site's visible content (including what the AI assistant reads) comes from Firestore, not directly from `src/data/portfolioData.js`. Any local data change (e.g. the AI Lab rewrite from 2026-10-20) needs to be pushed through:
+Signed-out visitors and the static pages read `src/data/portfolioData.js` directly. Signed-in users, and so the AI chat, read projects, expertise, and blog posts from Firestore. After changing any of those three and deploying, push them through (AI Lab items are never stored in Firestore, so they only need a deploy):
 
 1. Log into the site, open Admin Console (lock icon in footer).
-2. Click **"⚡ Seed Database"** → confirm. Overwrites the entire Firestore content collection with local `portfolioData.js`.
-3. Click **"Generate Embeddings"** → confirm. Re-vectorizes content so the AI chat's RAG search reflects the update.
+2. Click **"⚡ Seed Database"** → confirm. Replaces the project, expertise, and blog documents with the deployed `portfolioData.js`, wiping their embeddings and reaction counts.
+3. Click **"Generate Embeddings"** → confirm. Required after every seed: until it runs, the AI chat falls back to keyword matching for that content.

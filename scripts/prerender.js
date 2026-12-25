@@ -27,6 +27,8 @@ const DIST = path.join(__dirname, '../dist');
 const SITE_URL = 'https://raphaeljedwards.com';
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`;
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
+// Bump by hand when the privacy policy text changes (not on every build).
+const PRIVACY_UPDATED = '2026-12-25';
 
 const shellTemplate = fs.readFileSync(path.join(DIST, 'index.html'), 'utf-8');
 
@@ -492,15 +494,15 @@ function privacyPage() {
     const sections = [
         ['Analytics', "This site uses Firebase Analytics (built on Google Analytics) to understand aggregate traffic patterns such as page views and session counts. No custom event tracking is implemented beyond Firebase's automatic page-view collection."],
         ['Reaction Buttons', "Clicking a reaction button increments a public counter stored in our database against that project or blog post. This is anonymous — it is not tied to your identity or account. Your browser's session storage remembers that you reacted, purely to prevent double-counting in the same session; nothing is sent to our servers beyond the increment itself."],
-        ['AI Chat', "The AI Chat feature requires signing in with Google. Messages you send are processed server-side and forwarded to Google's Gemini API to generate a response. Each conversation turn (your message, the AI's response, a timestamp, and your user ID) is logged to our database for quality review and is visible only to the site administrator. Chat history is also kept in your browser's local storage so your conversation persists between visits; clearing it is available from the chat panel."],
+        ['AI Chat', "The AI Chat feature requires signing in with Google. Messages you send are processed server-side and forwarded to Google's Gemini API to generate a response. Each conversation turn (your message, the AI's response, a timestamp, and your user ID) is logged to our database for quality review, and the site administrator receives a private Telegram notification containing the exchange and your sign-in name and email. Both are visible only to the site administrator. Chat history is also kept in your browser's local storage so your conversation persists between visits; clearing it is available from the chat panel."],
         ['Authentication', 'Google Sign-In (via Firebase Authentication) is used only to gate access to the AI Chat feature and the admin panel. It is not used for marketing or advertising purposes.'],
-        ['Data Sharing', 'We do not sell visitor data to third parties. Data is shared only with the service providers required to run the site: Google Firebase (hosting, authentication, database, and analytics) and Google Gemini (processing AI chat messages).'],
+        ['Data Sharing', 'We do not sell visitor data to third parties. Data is shared only with the service providers required to run the site: Vercel (hosting), Google Firebase (authentication, database, and analytics), Google reCAPTCHA (bot protection), Google Gemini (processing AI chat messages), Upstash (rate limiting by IP address), and Telegram (delivering chat notifications to the site administrator).'],
         ['Privacy Requests', `For questions about this policy or to request deletion of your data, email [${CONTACT_INFO.email}](mailto:${CONTACT_INFO.email}).`]
     ];
 
     const body = `
         <h1>Privacy Policy</h1>
-        <p>Last updated: ${BUILD_DATE}</p>
+        <p>Last updated: ${PRIVACY_UPDATED}</p>
         ${sections.map(([heading, text]) => `<section aria-labelledby="${slugifyHeading(heading)}">
             <h2 id="${slugifyHeading(heading)}">${esc(heading)}</h2>
             <p>${heading === 'Privacy Requests' ? `For questions about this policy or to request deletion of your data, email <a href="mailto:${esc(CONTACT_INFO.email)}">${esc(CONTACT_INFO.email)}</a>.` : esc(text)}</p>
@@ -508,7 +510,7 @@ function privacyPage() {
 
     const md = `# Privacy Policy
 
-Last updated: ${BUILD_DATE}
+Last updated: ${PRIVACY_UPDATED}
 
 ${sections.map(([heading, text]) => `## ${heading}\n\n${text}`).join('\n\n')}
 `;
