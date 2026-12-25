@@ -52,6 +52,13 @@ A cutting-edge portfolio application built with **React**, **Vite**, and **Tailw
     ```
     This serves the frontend only. The `/api/*` functions and `middleware.js` don't run under Vite, so AI chat, Generate Embeddings, and Index Source Code need a Vercel environment (a preview deployment, or `vercel dev` with the Vercel CLI).
 
+5.  **Run the tests:**
+    ```bash
+    npm test                 # api/* handlers, with the network faked
+    npm run test:firestore   # firestore.rules and seeding, in the Firestore emulator (needs Java 21+)
+    ```
+    GitHub Actions runs both, plus a full build, on every pull request (`.github/workflows/test.yml`). Neither needs real credentials.
+
 ## 🔐 Admin & Content Management
 
 1.  **Access**: Click the lock icon in the footer (or "Admin" in header if logged in via AI chat).
