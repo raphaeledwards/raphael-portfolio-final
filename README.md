@@ -59,7 +59,7 @@ A cutting-edge portfolio application built with **React**, **Vite**, and **Tailw
 3.  **Seeding Database**:
     -   Content is managed locally in `src/data/portfolioData.js`.
     -   Deploy first: the Admin Panel uploads the data bundled into the running build.
-    -   Click **"⚡ Seed Database"** in the Admin Panel to upload projects, expertise, and blog posts to Firestore. This replaces those documents, which **wipes their embeddings and reaction counts**.
+    -   Click **"⚡ Seed Database"** in the Admin Panel to upload projects, expertise, and blog posts to Firestore. This replaces those documents, which **wipes their embeddings** (reaction counts are kept).
     -   Click **"Generate Embeddings"** afterwards, every time, to restore semantic search for the AI.
     -   Signed-out visitors and the static pages read `portfolioData.js` directly; Firestore content is only loaded for signed-in users. AI Lab items are never seeded.
 4.  **Indexing Source Code**:

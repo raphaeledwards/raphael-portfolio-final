@@ -49,5 +49,5 @@ Firestore **writes** (seeding, embeddings) only succeed for the admin UID hardco
 Signed-out visitors and the static pages read `src/data/portfolioData.js` directly. Signed-in users, and so the AI chat, read projects, expertise, and blog posts from Firestore. After changing any of those three and deploying, push them through (AI Lab items are never stored in Firestore, so they only need a deploy):
 
 1. Log into the site, open Admin Console (lock icon in footer).
-2. Click **"⚡ Seed Database"** → confirm. Replaces the project, expertise, and blog documents with the deployed `portfolioData.js`, wiping their embeddings and reaction counts.
+2. Click **"⚡ Seed Database"** → confirm. Replaces the project, expertise, and blog documents with the deployed `portfolioData.js`, wiping their embeddings (reaction counts are kept).
 3. Click **"Generate Embeddings"** → confirm. Required after every seed: until it runs, the AI chat falls back to keyword matching for that content.
