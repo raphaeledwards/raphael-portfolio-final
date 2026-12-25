@@ -10,7 +10,8 @@
 //   - CHAT_MODEL  gemini-3.6-flash  — GA, no shutdown date announced as of 2026-12-20.
 //                 (Replaced gemini-2.5-flash, which was retired 2026-12-01 and
 //                  silently auto-routed to the lighter gemini-3.5-flash-lite.)
-//   - EMBED_MODEL gemini-embedding-001 — GA, no shutdown date announced.
+//   - EMBED_MODEL gemini-embedding-001 — GA, earliest shutdown 2028-05-14
+//                 (replacement: gemini-embedding-2, needs a full re-index).
 //                 (Replaced text-embedding-004, retired 2026-01-14.)
 
 export const CHAT_MODEL = 'gemini-3.6-flash';

@@ -48,10 +48,12 @@ Checks now: `embed` + `generate` (critical), `redis` + `auth-jwks` + `appcheck-j
 - ☑ **Firestore gap documented in the payload** via a `notChecked` field (not silently skipped) — client SDK only; a server read needs the Admin SDK + a service-account secret this project avoids. Decision deferred: accept the gap for now. (Stretch: add a service account to probe a tiny Firestore read.)
 - Skipped Unsplash HEAD check (cosmetic).
 
-### Milestone 4 — Proactive deprecation watch  ☐
-Catch the *next* retirement with lead time instead of at breakage (this audit is exactly what it would automate).
-- ☐ Decide mechanism: a Claude Code `/schedule` routine (monthly) that reads Google's deprecation page and diffs against the model ids in use, vs. a self-hosted cron.
-- ☐ Alert to Telegram with the upcoming shutdown date + which file uses the model.
+### Milestone 4 — Proactive deprecation watch  ☑ DONE 2026-12-25
+Catch the *next* retirement with lead time instead of at breakage.
+- ☑ A Claude scheduled task, "Gemini model retirement check", runs on the 1st of each month. It reads the ids in `api/_models.js` on `main` and looks them up on Google's deprecation page. It lives in Raphael's Claude account, not in this repo.
+- ☑ It alerts if a model shuts down within 180 days, is deprecated, is missing from the page, or is **rerouted** to another model. Dates alone aren't enough: `gemini-3.7-flash` shows "N/A" but already routes to `gemini-3.8-flash`.
+- ☑ Alerts are Claude app notifications, not Telegram (the bot token exists only in Vercel).
+- Status 2026-12-25: `gemini-3.6-flash` has no shutdown date; `gemini-embedding-001` can shut down from **2028-05-14** (replacement `gemini-embedding-2`, which needs a full re-index).
 
 ### Milestone 5 — Dependency hygiene (low priority)  ◐ (safe bumps done; majors deferred by choice)
 `npm audit` = 0 vulns.
@@ -66,7 +68,7 @@ Run on every PR by `.github/workflows/test.yml`, along with a full build. No rea
 - Not covered: the React UI, `middleware.js`, `api/canary.js`, the Upstash path of the rate limiter, and whether the *deployed* rules match the repo.
 
 ### Session Log (append newest at top)
-- **2026-12-25** — Docs audited against the code; README, both runbooks, `.env.example`, and the privacy policy corrected. Two bugs fixed: (1) chat and embed shared one rate-limit counter, so the real chat limit was ~10 messages/5min; keys are now prefixed `chat:`/`embed:`. (2) Reactions were denied by `firestore.rules` for everyone but the admin and the error was swallowed; rules now allow a +1-only update on `projects`/`blogs`, and the button reverts on failure. M6 ☑ tests added for both. Seed Database now keeps reaction counts (it still wipes embeddings, so run Generate Embeddings after). **Pending (Raphael): deploy `firestore.rules`** — Vercel doesn't, and reactions won't save until it's done.
+- **2026-12-25** — Docs audited against the code; README, both runbooks, `.env.example`, and the privacy policy corrected. Two bugs fixed: (1) chat and embed shared one rate-limit counter, so the real chat limit was ~10 messages/5min; keys are now prefixed `chat:`/`embed:`. (2) Reactions were denied by `firestore.rules` for everyone but the admin and the error was swallowed; rules now allow a +1-only update on `projects`/`blogs`, and the button reverts on failure. M6 ☑ tests added for both. M4 ☑ monthly retirement check scheduled. Seed Database now keeps reaction counts (it still wipes embeddings, so run Generate Embeddings after). **Pending (Raphael): deploy `firestore.rules`** — Vercel doesn't, and reactions won't save until it's done.
 - **2026-12-21** — Fixed flaky health alerting (`6c6268b`): the `generate` probe (thinking model) occasionally spiked past the 7s cap → false DOWN then immediate RECOVERED (chat was never actually down). Added `retries:1` to the critical embed/generate checks (only reports down after failing twice in a row) + raised per-attempt timeout 7s→10s. Non-critical checks unchanged. Verified live.
 - **2026-12-20 (f)** — M5 safe in-range dep bumps shipped (`0b891a9`, lockfile-only) — verified live, 0 vulns. Majors deferred. M4 (deprecation watch) skipped by Raphael's choice for now. Added M6 candidate (api/* smoke tests). State: M1/M2/M3 ☑ verified live, App Check ☑, M5 safe-bumps ☑. Open: M4 (parked), M5 majors, M6.
 - **2026-12-20 (e)** — M3 ☑ `/api/health` broadened: added non-critical `auth-jwks`, `appcheck-jwks`, `telegram` probes + a `notChecked` field for the Firestore gap. Verified live (`4f41cdc`): all 6 checks ok, `appCheckEnforced:true`. Code-review finding (JWKS shape) confirmed resolved. App Check + M2 chat items also closed. Remaining: M4 (deprecation watch), M5 (dep hygiene), + new candidate: zero automated test coverage on `api/*`.
