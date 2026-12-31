@@ -48,3 +48,35 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm run test:firestore
+
+  deploy-rules:
+    name: Deploy Firestore rules
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [api-and-build, firestore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove to Google which repo and branch this is
+    env:
+      FIREBASE_PROJECT: raphael-portfolio-auth
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # No stored key. Set up once with scripts/setupRulesDeploy.sh.
+      # Pinned to a commit because it handles deploy access.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: google
+        with:
+          workload_identity_provider: projects/212512258140/locations/global/workloadIdentityPools/github/providers/portfolio
+          service_account: rules-deployer@raphael-portfolio-auth.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - run: node scripts/deployRules.js
+        env:
+          ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
