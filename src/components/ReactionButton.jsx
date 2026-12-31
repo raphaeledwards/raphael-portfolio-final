@@ -1,20 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Flame } from 'lucide-react';
-import { incrementReaction } from '../services/contentService';
+import { changeReaction } from '../services/contentService';
 
 const ReactionButton = ({ collectionName, docId, initialCount = 0, onReaction }) => {
     const [count, setCount] = useState(initialCount);
     const [hasReacted, setHasReacted] = useState(false);
     const [isAnimating, setIsAnimating] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const saving = useRef(false); // state updates too late to stop clicks in the same tick
+    const storageKey = `reacted_${collectionName}_${docId}`;
 
     useEffect(() => {
-        // optimistically check session storage to see if user already reacted this session
-        const key = `reacted_${collectionName}_${docId}`;
-        if (sessionStorage.getItem(key)) {
-            setHasReacted(true);
-        }
+        // The browser remembers the visitor's own reaction, so they can undo it later
+        setHasReacted(Boolean(localStorage.getItem(storageKey)));
         setCount(initialCount);
-    }, [collectionName, docId, initialCount]);
+    }, [storageKey, initialCount]);
 
     useEffect(() => {
         if (!isAnimating) return;
@@ -22,40 +22,47 @@ const ReactionButton = ({ collectionName, docId, initialCount = 0, onReaction })
         return () => clearTimeout(timer);
     }, [isAnimating]);
 
-    const handleReaction = async (e) => {
-        e.stopPropagation();
-        if (hasReacted) return;
-
-        // 1. Optimistic UI update
-        const newCount = count + 1;
+    const show = (reacted, newCount) => {
+        // Storage first: syncing the parent makes other views re-read it
+        if (reacted) localStorage.setItem(storageKey, 'true');
+        else localStorage.removeItem(storageKey);
+        setHasReacted(reacted);
         setCount(newCount);
-        setHasReacted(true);
-        setIsAnimating(true);
-        sessionStorage.setItem(`reacted_${collectionName}_${docId}`, 'true');
-
         // Notify parent to sync other views (e.g. List view vs Modal view)
         if (onReaction) onReaction(newCount);
+    };
 
-        // 3. Backend update
+    const handleReaction = async (e) => {
+        e.stopPropagation();
+        if (saving.current) return;
+        saving.current = true;
+
+        const reacting = !hasReacted;
+        const delta = reacting ? 1 : -1;
+
+        // Optimistic UI update, reverted if the write fails
+        show(reacting, Math.max(0, count + delta));
+        setIsAnimating(reacting);
+        setIsSaving(true);
         try {
-            await incrementReaction(collectionName, docId);
+            await changeReaction(collectionName, docId, delta);
         } catch (error) {
             console.error("Failed to sync reaction:", error);
-            // Revert on failure, including any synced parent views
-            setCount(count);
-            setHasReacted(false);
-            sessionStorage.removeItem(`reacted_${collectionName}_${docId}`);
-            if (onReaction) onReaction(count);
+            show(!reacting, count);
+        } finally {
+            saving.current = false;
+            setIsSaving(false);
         }
     };
 
     return (
         <button
             onClick={handleReaction}
-            disabled={hasReacted}
+            disabled={isSaving}
+            aria-pressed={hasReacted}
             className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-full transition-all duration-300 ${hasReacted
-                ? 'bg-rose-500/10 text-rose-500 cursor-default'
-                : 'bg-neutral-800 text-neutral-400 hover:bg-rose-500 hover:text-white cursor-pointer'
+                ? 'bg-rose-500/10 text-rose-500 hover:bg-rose-500/20'
+                : 'bg-neutral-800 text-neutral-400 hover:bg-rose-500 hover:text-white'
                 }`}
             aria-label="React to this post"
         >
@@ -73,11 +80,6 @@ const ReactionButton = ({ collectionName, docId, initialCount = 0, onReaction })
             <span className={`text-xs font-bold font-mono ${isAnimating ? 'scale-110 text-white' : ''} transition-transform`}>
                 {count > 0 ? count : ''}
             </span>
-
-            {/* Tooltip/Status */}
-            {hasReacted && (
-                <span className="sr-only">You reacted</span>
-            )}
         </button>
     );
 };

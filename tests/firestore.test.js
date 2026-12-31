@@ -4,7 +4,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, increment, setDoc, setLogLevel, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, setDoc, setLogLevel, updateDoc } from 'firebase/firestore';
 import { createServer } from 'vite';
 
 setLogLevel('silent'); // denied writes are expected here
@@ -47,9 +47,19 @@ test('anyone can add one reaction to a project or post', async () => {
     assert.equal((await getDoc(doc(guest, 'blogs/1'))).data().reactionCount, 1);
 });
 
+test('a reaction can be undone, but never below zero', async () => {
+    await assertSucceeds(react(guest, 'projects/1', -1));
+    assert.equal((await getDoc(doc(guest, 'projects/1'))).data().reactionCount, 4);
+    await assertFails(react(guest, 'blogs/1', -1)); // no counter yet
+    await assertSucceeds(react(guest, 'blogs/1'));
+    await assertSucceeds(react(guest, 'blogs/1', -1));
+    await assertFails(react(guest, 'blogs/1', -1));
+});
+
 test('reactions cannot be used to change anything else', async () => {
     await assertFails(react(guest, 'projects/1', 100));
-    await assertFails(react(guest, 'projects/1', -1));
+    await assertFails(react(guest, 'projects/1', -2));
+    await assertFails(updateDoc(doc(guest, 'projects/1'), { reactionCount: deleteField() }));
     await assertFails(updateDoc(doc(guest, 'projects/1'), { reactionCount: 'lots' }));
     await assertFails(updateDoc(doc(visitor, 'projects/1'), { title: 'Hacked' }));
     await assertFails(updateDoc(doc(visitor, 'projects/1'), { title: 'Hacked', reactionCount: increment(1) }));

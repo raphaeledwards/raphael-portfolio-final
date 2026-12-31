@@ -5,7 +5,7 @@ A cutting-edge portfolio application built with **React**, **Vite**, and **Tailw
 ## 🚀 Key Features
 
 -   **🤖 RAG AI Assistant**: Uses Google Gemini API to answer questions from retrieved site content: vector + keyword search over projects, expertise, and blog posts, plus keyword matching on the bio and resume.
--   **🔥 Engagement System**: Interactive "Reaction" buttons with optimistic UI, saved to Firestore as an anonymous counter.
+-   **🔥 Engagement System**: Interactive "Reaction" buttons with optimistic UI, saved to Firestore as an anonymous counter. Tap again to undo.
 -   **📰 Curated Feed**: "Director's Cut" tab featuring a custom feed of external artifacts with personal analysis.
 -   **🔎 Advanced Blog UX**: Client-side filtering (tags), sorting (date), and scalable pagination.
 -   **🔐 Secure Admin Panel**: Decoupled administration area for content management.
