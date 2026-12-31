@@ -39,10 +39,10 @@ Try logging in on prod, open browser DevTools console, note the Firebase error c
 
 ## 5. If login works but writes fail
 
-Firestore **writes** (seeding, embeddings) only succeed for the admin UID hardcoded in `firestore.rules`. The committed file has had the real UID since 2026-11-21, but Vercel doesn't deploy rules, and a recreated Firebase project or user gets a new UID.
+Firestore **writes** (seeding, embeddings) only succeed for the admin UID hardcoded in `firestore.rules`. The committed file has had the real UID since 2026-11-21, but a recreated Firebase project or user gets a new UID.
 
 - [ ] Compare the UID in the Admin Console's "Authenticated User" panel with the one in `firestore.rules`; update the file if they differ (it appears several times).
-- [ ] Deploy the updated rules (`firebase deploy --only firestore:rules`, or paste into Firebase Console → Firestore → Rules).
+- [ ] Push the updated file to `main`; GitHub Actions deploys it (check the "Deploy Firestore rules" job). If that job is failing, run `firebase deploy --only firestore:rules`.
 
 ## 6. After auth + rules are fixed — re-seed content
 

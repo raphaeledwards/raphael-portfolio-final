@@ -9,7 +9,7 @@
     "build": "vite build",
     "postbuild": "node scripts/generateOgImage.js && node scripts/prerender.js",
     "preview": "vite preview",
-    "test": "node --test --test-force-exit tests/api.test.js",
+    "test": "node --test --test-force-exit tests/api.test.js tests/deployRules.test.js",
     "test:firestore": "npx --yes firebase-tools@14.27.0 emulators:exec --project demo-portfolio --only firestore \"node --test tests/firestore.test.js\""
   },
   "dependencies": {

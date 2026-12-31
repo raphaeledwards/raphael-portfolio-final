@@ -54,7 +54,7 @@ A cutting-edge portfolio application built with **React**, **Vite**, and **Tailw
 
 5.  **Run the tests:**
     ```bash
-    npm test                 # api/* handlers, with the network faked
+    npm test                 # api/* handlers and the rules deploy, with the network faked
     npm run test:firestore   # firestore.rules and seeding, in the Firestore emulator (needs Java 21+)
     ```
     GitHub Actions runs both, plus a full build, on every pull request (`.github/workflows/test.yml`). Neither needs real credentials.
@@ -77,7 +77,7 @@ A cutting-edge portfolio application built with **React**, **Vite**, and **Tailw
 
 This project is configured for **Vercel**.
 -   `npm run build` runs `prebuild` (source manifest) → `vite build` → `postbuild` (OG image + `scripts/prerender.js`, which writes static HTML/Markdown/sitemap/404 pages for every route into `dist/`).
--   `firestore.rules` is **not** deployed by Vercel. After changing it, run `firebase deploy --only firestore:rules` or paste it into Firebase Console → Firestore → Rules.
+-   `firestore.rules` is deployed by GitHub Actions, not Vercel: once the tests pass on `main`, the live rules are made to match the file. Edits made in the Firebase Console are overwritten by the next push to `main`, so change the file instead. There is no stored key; `scripts/setupRulesDeploy.sh` is the one-time setup.
 -   `middleware.js` serves the Markdown twin instead of HTML when a request's `Accept` header prefers `text/markdown`.
 -   Ensure you add all Environment Variables to your Vercel Project Settings — **for both Production and Preview scopes**. `VITE_`-prefixed vars should be set as **Config/Plaintext**, not Secret/Sensitive (Vite inlines them into the public bundle regardless, so marking them Sensitive just makes them write-only in the dashboard without adding real secrecy). The server-only vars (`GEMINI_API_KEY`, `TELEGRAM_*`, `HEALTH_CHECK_TOKEN`, `UPSTASH_*`) have no prefix and should stay **Secret**.
 -   **Uptime monitoring**: point a free external monitor (e.g. UptimeRobot) at `https://<domain>/api/health?token=<HEALTH_CHECK_TOKEN>` on a short interval. It returns `200` when the AI pipeline is healthy and `503` when a critical check (embed/generate) fails; `/api/health` also pushes failure details to Telegram directly. This is what catches silent upstream breakage (e.g. a deprecated model) within minutes.
