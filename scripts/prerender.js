@@ -28,7 +28,7 @@ const SITE_URL = 'https://raphaeljedwards.com';
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`;
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
 // Bump by hand when the privacy policy text changes (not on every build).
-const PRIVACY_UPDATED = '2026-12-25';
+const PRIVACY_UPDATED = '2026-12-31';
 
 const shellTemplate = fs.readFileSync(path.join(DIST, 'index.html'), 'utf-8');
 
@@ -502,7 +502,7 @@ function privacyPage() {
 
     const sections = [
         ['Analytics', "This site uses Firebase Analytics (built on Google Analytics) to understand aggregate traffic patterns such as page views and session counts. No custom event tracking is implemented beyond Firebase's automatic page-view collection."],
-        ['Reaction Buttons', "Clicking a reaction button increments a public counter stored in our database against that project or blog post. This is anonymous — it is not tied to your identity or account. Your browser's session storage remembers that you reacted, purely to prevent double-counting in the same session; nothing is sent to our servers beyond the increment itself."],
+        ['Reaction Buttons', "Clicking a reaction button adds one to a public counter stored in our database against that project or blog post; clicking it again takes yours back. This is anonymous — it is not tied to your identity or account. Your browser's local storage remembers that you reacted, purely so you can undo it and aren't counted twice; nothing is sent to our servers beyond the change to the counter."],
         ['AI Chat', "The AI Chat feature requires signing in with Google. Messages you send are processed server-side and forwarded to Google's Gemini API to generate a response. Each conversation turn (your message, the AI's response, a timestamp, and your user ID) is logged to our database for quality review, and the site administrator receives a private Telegram notification containing the exchange and your sign-in name and email. Both are visible only to the site administrator. Chat history is also kept in your browser's local storage so your conversation persists between visits; clearing it is available from the chat panel."],
         ['Authentication', 'Google Sign-In (via Firebase Authentication) is used only to gate access to the AI Chat feature and the admin panel. It is not used for marketing or advertising purposes.'],
         ['Data Sharing', 'We do not sell visitor data to third parties. Data is shared only with the service providers required to run the site: Vercel (hosting), Google Firebase (authentication, database, and analytics), Google reCAPTCHA (bot protection), Google Gemini (processing AI chat messages), Upstash (rate limiting by IP address), and Telegram (delivering chat notifications to the site administrator).'],

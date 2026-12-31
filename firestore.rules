@@ -16,16 +16,18 @@ service cloud.firestore {
     match /expertise/{document=**} { allow read: if true; }
     match /blogs/{document=**} { allow read: if true; }
 
-    // REACTIONS: Anyone can bump the counter on an existing project or blog
-    // post, by exactly 1 per write and without touching any other field.
-    // Deliberately open to signed-out visitors, so counts can be inflated by
-    // a script; nothing but the counter is exposed.
-    function isReactionIncrement() {
+    // REACTIONS: Anyone can add or undo a reaction on an existing project or
+    // blog post: exactly 1 per write, never below 0, and without touching any
+    // other field. Deliberately open to signed-out visitors, so a script can
+    // push counts up or down; nothing but the counter is exposed.
+    function isReactionChange() {
+      let before = resource.data.get('reactionCount', 0);
+      let after = request.resource.data.get('reactionCount', 0);
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactionCount'])
-        && request.resource.data.reactionCount == resource.data.get('reactionCount', 0) + 1;
+        && (after == before + 1 || (after == before - 1 && after >= 0));
     }
-    match /projects/{docId} { allow update: if isReactionIncrement(); }
-    match /blogs/{docId} { allow update: if isReactionIncrement(); }
+    match /projects/{docId} { allow update: if isReactionChange(); }
+    match /blogs/{docId} { allow update: if isReactionChange(); }
 
     // RESTRICTED ACCESS: Only real (non-anonymous) signed-in users can read
     // the source code mirror used for RAG. Anonymous auth is scriptable in
